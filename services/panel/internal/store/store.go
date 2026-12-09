@@ -94,23 +94,23 @@ func Open(path string) (*Store, bool, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, false, err
 	}
 	s := &Store{db: db, now: time.Now}
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM settings`).Scan(&n); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, false, err
 	}
 	if created || n == 0 {
 		if err := s.PutSettings(settings.Defaults(), "install"); err != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, false, err
 		}
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, false, err
 	}
 	return s, created, nil
@@ -178,7 +178,7 @@ func (s *Store) Keys() ([]Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Key
 	for rows.Next() {
 		var k Key
@@ -254,7 +254,7 @@ func (s *Store) AuditSince(t time.Time) ([]AuditRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []AuditRow
 	for rows.Next() {
 		var r AuditRow

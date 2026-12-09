@@ -18,7 +18,7 @@ func open(t *testing.T) (*Store, string) {
 	if err != nil || !created {
 		t.Fatalf("open: %v created=%v", err, created)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s, p
 }
 
@@ -32,12 +32,12 @@ func TestSeedOnlyWhenCreated(t *testing.T) {
 	if err := s.PutSettings(cur, "owner"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	_ = s.Close()
 	s2, created, err := Open(p)
 	if err != nil || created {
 		t.Fatalf("reopen: %v created=%v", err, created)
 	}
-	defer s2.Close()
+	defer func() { _ = s2.Close() }()
 	got, _ := s2.Settings()
 	if got.EventDays != 7 {
 		t.Fatalf("reopen reseeded: %d", got.EventDays)
@@ -51,7 +51,7 @@ func TestKeyStoredHashed(t *testing.T) {
 		t.Fatal(err)
 	}
 	db, _ := sql.Open("sqlite", p)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var hash string
 	if err := db.QueryRow(`SELECT hash FROM api_keys`).Scan(&hash); err != nil {
 		t.Fatal(err)
