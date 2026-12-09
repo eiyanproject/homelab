@@ -60,47 +60,37 @@ Hand steps first (once):
 4. **GitHub token** for runner registration: GitHub → Settings → Developer
    settings → Fine-grained tokens. Owner eiyanproject; only the repos the
    runner serves; permission **Administration: Read and write**, nothing
-   else. On the host:
-   ```bash
-   read -rs PAT && printf 'GH_RUNNER_PAT=%s\n' "$PAT" >> /etc/homelab/secrets.env && unset PAT
-   chmod 600 /etc/homelab/secrets.env
-   ```
+   else. `create-lxc.sh` asks for it.
+5. **The checkout** on the host, `/home/scripts/homelab` (the repo is
+   private: deploy key, [SETUP.md](SETUP.md) section 1).
 
-Then from the host checkout (`/home/scripts/homelab`; each prints a plan
-until `--yes`):
+Then one command on the host, from the checkout:
 
 ```bash
-scripts/setup-host.sh --yes              # also fetches the Alpine template
-scripts/tofu.sh --yes                    # creates CT 117
-scripts/platform-mount.sh --yes          # binds omv-homelab/platform to /mnt/omv, reboots the CT
-scripts/ansible.sh platform --yes        # Docker, GlitchTip, runner image, panel
+scripts/create-lxc.sh          # what is done, what it would do; changes nothing
+scripts/create-lxc.sh --yes    # do the missing steps
 ```
+
+It runs the host scripts in order, skipping each step that is already done,
+so after a failure it is run again and carries on where it stopped:
+
+| Step | What runs |
+|---|---|
+| 1 host tools | `setup-host.sh --yes` (OpenTofu, Ansible, Proxmox token, Alpine template) |
+| 2 GitHub token | asks for it without echo, saves `GH_RUNNER_PAT` in `/etc/homelab/secrets.env` |
+| 3 the CT | `tofu.sh --target 'module.guest["platform"]' --yes` (only this guest; checks the space on eiyan2 first) |
+| 4 OMV share | `platform-mount.sh --yes` (binds `omv-homelab/platform` at `/mnt/omv`, reboots the CT) |
+| 5 install | `ansible.sh platform --yes` (snapshot first; Docker, GlitchTip, runner image, panel), then waits for `/readyz` |
+| 6 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
+| 7 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it |
+| 8 runner tokens | `runner-token.sh --install-timer --yes` |
+
+Each of those scripts also runs on its own, with the same plan-then-`--yes`.
 
 The panel and `backup.sh` count the share only if `/mnt/omv` is a mount
 point. A plain folder there is the box's own disk, so the Status page shows
 "not mounted" and backups are refused (the local dump is kept) until
 `platform-mount.sh` has run.
-
-First login and keys:
-
-```bash
-pct exec 117 -- platform-panel adduser
-```
-
-It asks for a password (12 characters or more) and prints a TOTP setup key on
-its own line: add it to the authenticator app. Then:
-
-```bash
-# the host timer's key: it can read the repo list and nothing else
-pct exec 117 -- platform-panel addkey --name host-timer --actions runner_repos
-```
-
-Store the printed token on the host as `PLATFORM_READ_KEY` (same `read -rs`
-way as above), then start the token timer:
-
-```bash
-scripts/runner-token.sh --install-timer --yes
-```
 
 Open `http://192.168.0.117:8080`, log in, **Settings → Unlock changes**, put
 the `age1...` public key in, check the repo list, save. Backups are refused
@@ -200,8 +190,9 @@ own backups, turn on OMV's own snapshots of the share (optional, in OMV).
 
 **Full restore** (RPO 1 day, RTO 1 hour):
 
-1. A fresh CT: `scripts/tofu.sh --yes`, `scripts/platform-mount.sh --yes`,
-   `scripts/ansible.sh platform --yes`.
+1. A fresh CT: `scripts/create-lxc.sh --yes`. The login it makes is
+   temporary: restoring `panel.db` below brings back the old login and keys
+   (the host's `PLATFORM_READ_KEY` matches them again).
 2. On a machine with the private key: `age -d -i platform-backup.key
    glitchtip-<stamp>.tar.age | tar -xf -` gives `glitchtip.dump`,
    `glitchtip.env`, `panel.db`.
@@ -219,9 +210,12 @@ Versions are pinned in git (runner, GlitchTip by digest, Go, packages from
 Alpine). To update: change the pin, push, then from the host
 
 ```bash
-scripts/ansible.sh platform          # check mode: what would change
-scripts/ansible.sh platform --yes    # snapshot pre-ansible-<UTC>, then apply
+scripts/update-lxc.sh          # what is new on GitHub, what the role would change
+scripts/update-lxc.sh --yes    # pull, snapshot pre-ansible-<UTC>, apply, wait for /readyz
 ```
+
+It runs `scripts/ansible.sh platform` (check mode, or `--yes`), which can also
+be run on its own.
 
 `--yes` prints the `pct rollback 117 pre-ansible-<UTC>` command; the newest 3
 of those snapshots are kept. Routine: base and platform playbooks once a

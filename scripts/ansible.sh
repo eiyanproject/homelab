@@ -17,12 +17,6 @@ set -euo pipefail
 OPT=${HOMELAB_OPT:-/opt/homelab}
 KEEP_SNAPSHOTS=3
 
-# run_on NODE CMD...: run on this node, or over the cluster's root SSH.
-run_on() {
-  local node=$1; shift
-  if [[ "$node" == "$(hostname)" ]]; then "$@"; else ssh -o BatchMode=yes "root@$node" "$*"; fi
-}
-
 # snapshot GUESTS_JSON PLAYBOOK HOST...: snapshot each target, keep the newest few.
 snapshot() {
   local guests=$1 playbook=$2; shift 2

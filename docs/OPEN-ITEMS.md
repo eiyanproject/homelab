@@ -11,13 +11,10 @@ the same items per ticket; tick them off here and there together.
 - [ ] `age-keygen`: private key into the password manager, public key kept
       for the panel.
 - [ ] GitHub fine-grained token (Administration: read and write on the
-      runner's repos) saved as `GH_RUNNER_PAT` on the host.
-- [ ] On the host: `setup-host.sh --yes`, `tofu.sh --yes`,
-      `platform-mount.sh --yes`, `ansible.sh platform --yes`.
-- [ ] `pct exec 117 -- platform-panel adduser`; TOTP key into the
-      authenticator.
-- [ ] `platform-panel addkey --name host-timer --actions runner_repos`; token
-      saved as `PLATFORM_READ_KEY`; `runner-token.sh --install-timer --yes`.
+      runner's repos); `create-lxc.sh` asks for it.
+- [ ] The checkout on the host with its deploy key (docs/SETUP.md section 1).
+- [ ] On the host: `scripts/create-lxc.sh --yes` (CT, OMV bind, install,
+      panel login with its TOTP key, the host-timer key, the token timer).
 - [ ] Panel -> Settings: the `age1...` public key, the repo list.
 - [ ] GlitchTip superuser (`manage.py createsuperuser`), organization,
       projects, DSNs into each app's `.env`.

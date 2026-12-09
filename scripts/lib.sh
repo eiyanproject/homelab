@@ -66,3 +66,29 @@ set_secret() {
 }
 
 has_secret() { [[ -f "$HOMELAB_SECRETS" ]] && grep -qE "^$1=.+" "$HOMELAB_SECRETS"; }
+
+# ask_secret KEY PROMPT: read a value without echo and save it as KEY. Never
+# printed, never on a command line.
+ask_secret() {
+  local key=$1 prompt=$2 val
+  [[ -t 0 ]] || die "$key is missing and this is not a terminal to ask for it - run this script by hand"
+  read -rsp "  $prompt: " val; echo
+  [[ -n "$val" ]] || die "nothing entered for $key"
+  set_secret "$key" "$val"
+  echo "  saved as $key in $HOMELAB_SECRETS"
+}
+
+# ct_node CTID: the node the guest is on, or nothing if it does not exist.
+ct_node() {
+  pvesh get /cluster/resources --type vm --output-format json | python3 -c '
+import json, sys
+print(next((g["node"] for g in json.load(sys.stdin) if str(g.get("vmid")) == sys.argv[1]), ""))' "$1"
+}
+
+# run_on NODE CMD...: run on this node, or over the cluster's root SSH (pct only
+# reaches containers on its own node). Arguments keep their quoting either way;
+# stdin is passed through.
+run_on() {
+  local node=$1; shift
+  if [[ "$node" == "$(hostname)" ]]; then "$@"; else ssh -o BatchMode=yes "root@$node" "$(printf '%q ' "$@")"; fi
+}

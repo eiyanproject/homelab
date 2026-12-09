@@ -80,4 +80,6 @@ guest at a time with `--limit <name>` if you prefer.
 ## 7. The platform box (runner, GlitchTip, panel)
 
 See [PLATFORM.md](PLATFORM.md): the OMV share and the hand steps first, then
-`tofu.sh`, `platform-mount.sh` and `ansible.sh platform`.
+`scripts/create-lxc.sh --yes`, which runs `tofu.sh`, `platform-mount.sh` and
+`ansible.sh platform` for this guest and sets up its login and keys. Updates:
+`scripts/update-lxc.sh --yes`.
