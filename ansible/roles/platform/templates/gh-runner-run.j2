@@ -1,0 +1,35 @@
+#!/bin/bash
+# Runs one job's runner container for one repo (Ansible, eiyanproject/homelab).
+# Started by the gh-runner.<owner>__<repo> OpenRC service; it exits when the
+# job ends and supervise-daemon starts a fresh one.
+#   gh-runner-run <owner>__<repo>
+set -euo pipefail
+
+inst=$1
+# REPO, JOB_MEM, JOB_CPUS (written by the panel)
+# shellcheck disable=SC1090
+. "/etc/gh-runner/$inst.env"
+work=/srv/runner/work/$inst
+token=/etc/gh-runner/tokens/$inst
+
+if [ ! -s "$token" ]; then
+  echo "no registration token yet: run scripts/runner-token.sh --yes on the Proxmox host"
+  sleep 60
+  exit 1
+fi
+
+docker rm -f "gh-runner-$inst" >/dev/null 2>&1 || true
+# A fresh work directory for every job, at the same path inside and outside,
+# so a job's own `docker run -v` mounts work.
+rm -rf "$work"
+install -d -o 1001 -g 1001 "$work"
+install -d -m 755 /run/gh-runner
+install -m 400 -o 1001 "$token" "/run/gh-runner/$inst"
+
+exec docker run --rm --name "gh-runner-$inst" \
+  --label homelab.part=ci --memory "$JOB_MEM" --cpus "$JOB_CPUS" \
+  -e REPO="$REPO" -e WORK_DIR="$work" -e RUNNER_NAME="{{ inventory_hostname }}-$inst" \
+  -v "/run/gh-runner/$inst:/run/runner-token:ro" \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$work:$work" \
+  {{ platform_runner_image }}

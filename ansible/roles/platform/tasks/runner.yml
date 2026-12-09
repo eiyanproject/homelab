@@ -1,0 +1,43 @@
+---
+- name: Runner directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/gh-runner/build, mode: "0755" }
+    - { path: /etc/gh-runner, mode: "0755" }
+    - { path: /etc/gh-runner/tokens, mode: "0700" }
+    - { path: /srv/runner/work, mode: "0755" }
+
+- name: Build context
+  ansible.builtin.copy:
+    src: "{{ platform_repo_root }}/services/runner/{{ item.name }}"
+    dest: "/opt/gh-runner/build/{{ item.name }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: Dockerfile, mode: "0644" }
+    - { name: entrypoint.sh, mode: "0755" }
+  register: platform_runner_context
+
+- name: Runner image
+  community.docker.docker_image_build:
+    name: "{{ platform_runner_image.split(':')[0] }}"
+    tag: "{{ platform_runner_version }}"
+    path: /opt/gh-runner/build
+    args:
+      RUNNER_VERSION: "{{ platform_runner_version }}"
+    rebuild: "{{ 'always' if platform_runner_context.changed else 'never' }}"
+  notify: Restart runners
+
+# One OpenRC service per repo, gh-runner.<owner>__<repo>: a symlink to this
+# script, made by the panel from its repo list.
+- name: Runner service and its job script
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0755"
+  loop:
+    - { src: gh-runner.initd.j2, dest: /etc/init.d/gh-runner }
+    - { src: gh-runner-run.j2, dest: /usr/local/bin/gh-runner-run }
+  notify: Restart runners

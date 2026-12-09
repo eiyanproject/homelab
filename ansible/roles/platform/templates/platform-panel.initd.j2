@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# The platform box's control panel (Ansible, eiyanproject/homelab).
+description="platform control panel on :8080"
+
+supervisor=supervise-daemon
+command=/usr/local/bin/platform-panel
+command_args="serve --listen :8080 --db /var/lib/platform/panel.db --glitchtip-url http://127.0.0.1:8000/"
+respawn_delay=5
+respawn_max=0
+output_logger="logger -t platform-panel"
+error_logger="logger -t platform-panel"
+
+depend() {
+	need docker
+	after net
+}

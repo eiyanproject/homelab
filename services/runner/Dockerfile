@@ -3,6 +3,9 @@
 # the container is removed (docker run --rm); systemd starts a fresh one.
 FROM debian:trixie-slim
 
+# The nightly CI clean-up never removes an image labelled homelab.keep=1.
+LABEL homelab.keep="1"
+
 ARG RUNNER_VERSION=2.338.2
 ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
 

@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+# One ephemeral GitHub Actions runner per repo (Ansible, eiyanproject/homelab).
+# Use it through a symlink gh-runner.<owner>__<repo>, which the panel makes
+# from its repo list; settings in /etc/gh-runner/<owner>__<repo>.env (also the
+# panel's). Each run is one job; supervise-daemon starts the next.
+inst="${RC_SVCNAME#gh-runner.}"
+description="GitHub Actions runner for ${inst}"
+
+supervisor=supervise-daemon
+command=/usr/local/bin/gh-runner-run
+command_args="${inst}"
+respawn_delay=5
+respawn_max=0
+output_logger="logger -t gh-runner.${inst}"
+error_logger="logger -t gh-runner.${inst}"
+
+depend() {
+	need docker
+	after platform-panel
+}
+
+start_pre() {
+	if [ "${RC_SVCNAME}" = gh-runner ]; then
+		eerror "start gh-runner.<owner>__<repo>, not gh-runner itself (the panel makes them)"
+		return 1
+	fi
+	if [ ! -f "/etc/gh-runner/${inst}.env" ]; then
+		eerror "no /etc/gh-runner/${inst}.env - the panel writes it from its repo list"
+		return 1
+	fi
+}
+
+stop_post() {
+	docker rm -f "gh-runner-${inst}" >/dev/null 2>&1 || true
+}

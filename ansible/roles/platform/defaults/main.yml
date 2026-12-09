@@ -1,0 +1,16 @@
+---
+# The platform box, CT 117 (docs/PLATFORM.md). Settings the owner changes live
+# in the panel, not here: Ansible only installs. The panel seeds its own
+# defaults the first time its database is created.
+
+# Kept in step with services/runner/Dockerfile (the image tag says which runner it holds).
+platform_runner_version: "2.338.2"
+platform_runner_image: "homelab-runner:{{ platform_runner_version }}"
+
+# Builds the panel on the box, then is removed (pinned by tag and digest).
+platform_go_image: "golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab"
+platform_panel_version: "0.1.0"
+platform_repo_root: "{{ playbook_dir }}/../.."
+platform_panel_commit: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ platform_repo_root ~ ' rev-parse --short HEAD') }}"
+
+platform_glitchtip_url: "http://{{ guest_ip }}:8000"

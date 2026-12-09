@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# GlitchTip as one OpenRC service over docker compose (Ansible, eiyanproject/homelab).
+# /opt/glitchtip/.env (the uploads folder) is written by the panel.
+description="GlitchTip (docker compose)"
+
+compose() { docker compose --project-directory /opt/glitchtip -f /opt/glitchtip/compose.yaml "$@"; }
+
+depend() {
+	need docker
+	after platform-panel
+}
+
+# OpenRC marks docker started before the daemon answers (at boot, too).
+start_pre() {
+	i=0
+	until docker info >/dev/null 2>&1; do
+		i=$((i + 1))
+		if [ "$i" -ge 60 ]; then
+			eerror "Docker did not answer within 60 s"
+			return 1
+		fi
+		sleep 1
+	done
+}
+
+start() {
+	ebegin "Starting GlitchTip"
+	compose up -d --remove-orphans
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping GlitchTip"
+	compose stop
+	eend $?
+}

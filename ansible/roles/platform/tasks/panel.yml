@@ -1,0 +1,67 @@
+---
+- name: Panel directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/platform, mode: "0755" }
+    - { path: /opt/platform/build, mode: "0755" }
+    - { path: /opt/platform/panel-src, mode: "0755" }
+    - { path: /etc/platform, mode: "0755" }
+    - { path: /var/lib/platform, mode: "0700" }
+
+- name: Backup, restore test and clean-up scripts
+  ansible.builtin.copy:
+    src: "{{ platform_repo_root }}/services/platform/{{ item }}"
+    dest: "/opt/platform/{{ item }}"
+    mode: "0755"
+  loop: [backup.sh, restore-test.sh, cleanup.sh]
+
+- name: Panel source
+  ansible.builtin.copy:
+    src: "{{ platform_repo_root }}/services/panel/"
+    dest: /opt/platform/panel-src/
+    mode: preserve
+  register: platform_panel_src
+
+- name: Look for the panel binary
+  ansible.builtin.stat:
+    path: /usr/local/bin/platform-panel
+  register: platform_panel_bin
+
+# Built in a throwaway Go container (nothing to install on the box), then the
+# Go image is removed again to give the disk back.
+- name: Build and install the panel
+  ansible.builtin.shell: |
+    set -eu
+    docker run --rm \
+      -v /opt/platform/panel-src:/src:ro -v /opt/platform/build:/out -w /src \
+      -e CGO_ENABLED=0 -e GOFLAGS=-mod=readonly -e GOCACHE=/tmp/gocache \
+      {{ platform_go_image }} \
+      go build -trimpath \
+        -ldflags "-s -w -X main.version={{ platform_panel_version }} -X main.commit={{ platform_panel_commit }}" \
+        -o /out/platform-panel ./cmd/platform-panel
+    install -m 755 /opt/platform/build/platform-panel /usr/local/bin/platform-panel
+    docker image rm {{ platform_go_image }} >/dev/null || true
+  when: platform_panel_src.changed or not platform_panel_bin.stat.exists
+  changed_when: true
+  notify: Restart panel
+
+- name: Panel service
+  ansible.builtin.template:
+    src: platform-panel.initd.j2
+    dest: /etc/init.d/platform-panel
+    mode: "0755"
+  notify: Restart panel
+
+- name: Panel running
+  ansible.builtin.service:
+    name: platform-panel
+    enabled: true
+    state: started
+
+# A new binary or service file starts now, so its files are written before
+# GlitchTip starts (see main.yml).
+- name: Apply a panel change now
+  ansible.builtin.meta: flush_handlers

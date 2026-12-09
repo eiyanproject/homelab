@@ -1,7 +1,11 @@
 ---
+# alpine-conf has setup-timezone (the timezone module needs it); busybox-openrc
+# has crond's service; logrotate keeps rsyslog's local files
+# (/var/log/messages and friends) from filling the disk - Alpine doesn't
+# install it, though rsyslog ships its rule.
 - name: Base packages (Alpine)
   community.general.apk:
-    name: [tzdata, rsyslog, ca-certificates]
+    name: [tzdata, rsyslog, ca-certificates, busybox-openrc, logrotate, alpine-conf]
     state: present
     update_cache: true
 
@@ -10,3 +14,17 @@
     upgrade: true
     update_cache: true
   when: base_os_updates
+
+# Weekly rotation, plus early rotation of any log over 50 MB at the daily run.
+- name: Cap log size
+  ansible.builtin.lineinfile:
+    path: /etc/logrotate.conf
+    regexp: '^maxsize '
+    line: maxsize 50M
+    insertafter: '^rotate '
+
+- name: Cron running (runs logrotate daily)
+  ansible.builtin.service:
+    name: crond
+    enabled: true
+    state: started

@@ -1,0 +1,26 @@
+---
+- name: Restart docker
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+
+- name: Restart glitchtip
+  ansible.builtin.service:
+    name: glitchtip
+    state: restarted
+
+- name: Restart panel
+  ansible.builtin.service:
+    name: platform-panel
+    state: restarted
+
+# The runner services are the panel's (one per repo in its settings);
+# restarting the panel's "runners" part picks up a new image.
+- name: Restart runners
+  ansible.builtin.shell: |
+    set -eu
+    for s in /etc/init.d/gh-runner.*; do
+      [ -e "$s" ] || continue
+      rc-service "$(basename "$s")" restart
+    done
+  changed_when: true

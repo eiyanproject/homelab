@@ -1,0 +1,46 @@
+---
+- name: Packages
+  community.general.apk:
+    name: [docker, docker-openrc, docker-cli-compose, docker-cli-buildx, age, sqlite, curl, openssl, bash]
+    state: present
+    update_cache: true
+
+# Alpine's package doesn't create it.
+- name: Docker settings folder
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+# Container output to syslog (rsyslog ships it to the node's VictoriaLogs);
+# build cache trimmed by Docker itself above 2 GB.
+- name: Docker daemon settings
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "syslog",
+        "log-opts": {"tag": "{{ '{{' }}.Name{{ '}}' }}"},
+        "builder": {"gc": {"enabled": true, "defaultKeepStorage": "2GB"}}
+      }
+    mode: "0644"
+  notify: Restart docker
+
+# dockerd's own log (/var/log/docker.log, not the containers'): 3 x 10 MB.
+- name: Docker daemon log size
+  ansible.builtin.lineinfile:
+    path: /etc/conf.d/docker
+    regexp: "^#?{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - { key: LOGPROXY_ROTATION_SIZE, value: "10485760" }
+    - { key: LOGPROXY_ROTATED_FILES, value: "3" }
+  loop_control:
+    label: "{{ item.key }}"
+  notify: Restart docker
+
+- name: Docker running
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started

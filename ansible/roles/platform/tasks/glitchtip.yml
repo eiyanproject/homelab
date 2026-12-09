@@ -1,0 +1,58 @@
+---
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/glitchtip, mode: "0755" }
+    - { path: /etc/glitchtip, mode: "0700" }
+    - { path: /srv/glitchtip/postgres, mode: "0700" }
+    - { path: /srv/glitchtip/uploads, mode: "0755" }
+    - { path: /srv/glitchtip/backups, mode: "0700" }
+
+# Secrets are made here, in the container, once; they never leave it.
+- name: Secrets (first run only)
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    pw=$(openssl rand -hex 24)
+    key=$(openssl rand -hex 32)
+    cat > /etc/glitchtip/env <<ENV
+    POSTGRES_USER=glitchtip
+    POSTGRES_DB=glitchtip
+    POSTGRES_PASSWORD=$pw
+    DATABASE_URL=postgres://glitchtip:$pw@postgres:5432/glitchtip
+    SECRET_KEY=$key
+    ENV
+  args:
+    creates: /etc/glitchtip/env
+    executable: /bin/bash
+
+# Fixed settings. Event days is the panel's (its own block in the same file).
+- name: Settings (not secret, not the panel's)
+  ansible.builtin.blockinfile:
+    path: /etc/glitchtip/env
+    marker: "# {mark} settings managed by Ansible (eiyanproject/homelab)"
+    block: |
+      GLITCHTIP_DOMAIN={{ platform_glitchtip_url }}
+      VALKEY_URL=redis://valkey:6379/0
+      ENABLE_OBSERVABILITY_API=true
+      ENABLE_USER_REGISTRATION=false
+      ENABLE_ORGANIZATION_CREATION=false
+      EMAIL_URL=consolemail://
+      DEFAULT_FROM_EMAIL=glitchtip@{{ guest_ip }}
+  notify: Restart glitchtip
+
+- name: Compose file
+  ansible.builtin.copy:
+    src: "{{ platform_repo_root }}/services/glitchtip/compose.yaml"
+    dest: /opt/glitchtip/compose.yaml
+    mode: "0644"
+  notify: Restart glitchtip
+
+- name: GlitchTip service
+  ansible.builtin.template:
+    src: glitchtip.initd.j2
+    dest: /etc/init.d/glitchtip
+    mode: "0755"

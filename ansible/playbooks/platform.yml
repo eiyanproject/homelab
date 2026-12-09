@@ -1,0 +1,11 @@
+---
+# The platform box, CT 117: GitHub runner + GlitchTip on one Docker engine,
+# with the control panel on :8080 (docs/PLATFORM.md).
+#   scripts/ansible.sh platform          # check
+#   scripts/ansible.sh platform --yes    # snapshot, then apply
+- name: Platform box
+  hosts: platform
+  gather_facts: false
+  roles:
+    - base
+    - platform

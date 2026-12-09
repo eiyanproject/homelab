@@ -1,0 +1,20 @@
+---
+# Order matters: the panel starts before GlitchTip, because on start it writes
+# the files GlitchTip reads (event days, the uploads folder on OMV).
+- name: Docker
+  ansible.builtin.include_tasks: docker.yml
+
+- name: GlitchTip files
+  ansible.builtin.include_tasks: glitchtip.yml
+
+- name: Runner
+  ansible.builtin.include_tasks: runner.yml
+
+- name: Panel
+  ansible.builtin.include_tasks: panel.yml
+
+- name: GlitchTip running
+  ansible.builtin.service:
+    name: glitchtip
+    enabled: true
+    state: started
