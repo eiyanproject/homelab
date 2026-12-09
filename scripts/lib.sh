@@ -78,6 +78,40 @@ ask_secret() {
   echo "  saved as $key in $HOMELAB_SECRETS"
 }
 
+# can_push ROOT: whether the checkout can push (tofu.sh commits and pushes the
+# encrypted state). Never prompts.
+can_push() {
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
+    git -C "$1" push --dry-run -q origin HEAD >/dev/null 2>&1
+}
+
+# setup_deploy_key ROOT: a deploy key for this host, used only for pushing
+# (fetching stays on the public https URL). Shows the public half, waits while
+# the owner adds it in GitHub with write access, then checks it works.
+setup_deploy_key() {
+  local root=$1 key=${HOME}/.ssh/homelab_deploy
+  install -d -m 700 "${HOME}/.ssh"
+  [[ -f "$key" ]] || ssh-keygen -q -t ed25519 -N '' -C "homelab@$(hostname)" -f "$key"
+  if ! grep -qs '^Host github-homelab$' "${HOME}/.ssh/config"; then
+    printf '\nHost github-homelab\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$key" >> "${HOME}/.ssh/config"
+    chmod 600 "${HOME}/.ssh/config"
+  fi
+  git -C "$root" remote set-url --push origin github-homelab:eiyanproject/homelab.git
+  can_push "$root" && return 0
+  echo
+  echo "  OpenTofu pushes its encrypted state to the repo, so this host needs a"
+  echo "  deploy key. Add this public key at"
+  echo "  https://github.com/eiyanproject/homelab/settings/keys -> Add deploy key,"
+  echo "  title homelab@$(hostname), tick Allow write access:"
+  echo
+  sed 's/^/    /' "$key.pub"
+  echo
+  [[ -t 0 ]] || die "run this script in a terminal: it waits while you add the deploy key"
+  read -rp "  Press Enter once it is added... " _
+  can_push "$root" || die "the key still can't push - check it is on eiyanproject/homelab with write access, then run this again"
+  echo "  push access works"
+}
+
 # ct_node CTID: the node the guest is on, or nothing if it does not exist.
 ct_node() {
   pvesh get /cluster/resources --type vm --output-format json | python3 -c '

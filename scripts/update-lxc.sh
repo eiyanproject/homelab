@@ -7,10 +7,14 @@
 #   4. waits for the panel's /readyz; if it does not come back, says so and
 #      points at the snapshot
 #
-# RUN THIS ON THE PROXMOX HOST, in the checkout /home/scripts/homelab.
+# RUN THIS ON THE PROXMOX HOST, as root, from the checkout create-lxc.sh made:
 #
-#   scripts/update-lxc.sh          # what is new on GitHub, what the role would change; changes nothing
-#   scripts/update-lxc.sh --yes    # update
+#   /home/scripts/homelab/scripts/update-lxc.sh          # what is new on GitHub, what the role would change
+#   /home/scripts/homelab/scripts/update-lxc.sh --yes    # update
+#
+# Downloaded on its own it uses (or makes) the checkout in /home/scripts/homelab:
+#   curl -fsSLO https://raw.githubusercontent.com/eiyanproject/homelab/main/scripts/update-lxc.sh
+#   bash update-lxc.sh
 #
 # First install: scripts/create-lxc.sh.
 set -euo pipefail
@@ -18,8 +22,11 @@ set -euo pipefail
 CTID=117
 GUEST=platform
 PANEL=${PLATFORM_PANEL_URL:-http://192.168.0.117:8080}
+HOMELAB_REPO=${HOMELAB_REPO:-https://github.com/eiyanproject/homelab.git}
+HOMELAB_DIR=${HOMELAB_DIR:-/home/scripts/homelab}
 
 main() {
+  [[ -f "$(dirname "$0")/lib.sh" ]] || standalone "$@"
   local here root steps
   here=$(cd "$(dirname "$0")" && pwd)
   root=$(cd "$here/.." && pwd)
@@ -32,7 +39,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
@@ -77,6 +84,25 @@ main() {
     sleep "${HOMELAB_WAIT_STEP:-5}"
   done
   die "the panel did not answer $PANEL/readyz within 3 minutes. Look at the Status page or /var/log/messages in CT $CTID; to go back, use the pct rollback command printed above"
+}
+
+# Downloaded on its own (curl): make HOMELAB_DIR a checkout and run its copy.
+standalone() {
+  local name
+  name=$(basename "$0")
+  command -v git >/dev/null || { echo "installing git"; apt-get update -qq && apt-get install -y -qq git >/dev/null; }
+  if [[ -e "$HOMELAB_DIR/.git" ]]; then
+    git -C "$HOMELAB_DIR" pull --ff-only -q || { echo "error: could not pull $HOMELAB_DIR (git -C $HOMELAB_DIR status)" >&2; exit 1; }
+  else
+    echo "making $HOMELAB_DIR a checkout of $HOMELAB_REPO"
+    mkdir -p "$HOMELAB_DIR"
+    git -C "$HOMELAB_DIR" init -q
+    git -C "$HOMELAB_DIR" remote add origin "$HOMELAB_REPO"
+    git -C "$HOMELAB_DIR" fetch -q origin main
+    git -C "$HOMELAB_DIR" checkout -q -f -B main --track origin/main
+  fi
+  [[ -f "$HOMELAB_DIR/scripts/$name" ]] || { echo "error: $HOMELAB_DIR has no scripts/$name" >&2; exit 1; }
+  HOMELAB_NO_PULL=1 exec bash "$HOMELAB_DIR/scripts/$name" "$@"
 }
 
 main "$@"

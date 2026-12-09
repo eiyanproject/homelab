@@ -6,27 +6,38 @@
 # what only you can give. Each step is skipped when it is already done, so
 # after a failure run it again and it carries on from where it stopped.
 #
-# RUN THIS ON THE PROXMOX HOST, in the checkout /home/scripts/homelab (the repo
-# is private, so the first clone needs the deploy key: docs/SETUP.md section 1).
+# RUN THIS ON THE PROXMOX HOST, as root. Downloaded on its own it makes
+# /home/scripts/homelab a checkout of the repo and carries on from there:
 #
-#   scripts/create-lxc.sh          # what is done and what it would do; changes nothing
-#   scripts/create-lxc.sh --yes    # do the missing steps
+#   mkdir -p /home/scripts/homelab && cd /home/scripts/homelab
+#   curl -fsSLO https://raw.githubusercontent.com/eiyanproject/homelab/main/scripts/create-lxc.sh
+#   bash create-lxc.sh          # what is done and what it would do; changes nothing
+#   bash create-lxc.sh --yes    # do the missing steps
 #
-# By hand first (docs/PLATFORM.md, "Set it up"): the OMV NFS share added in
-# Proxmox as storage omv-homelab. It asks for the GitHub token and the panel
-# password itself, in the terminal, without echo.
+# After that: /home/scripts/homelab/scripts/create-lxc.sh (it pulls itself).
+# It asks for the GitHub token and the panel password itself, in the
+# terminal, without echo.
+#
+# Options:
+#   --omv-storage ID   also bind this Proxmox storage (the OMV share, NFS or
+#                      CIFS) into the CT at /mnt/omv. Without it the box runs
+#                      and backups wait; bind it later with
+#                      scripts/platform-mount.sh --storage ID --yes
+#   --yes              apply; without it you get the plan and nothing changes
 #
 # Steps:
+#   0 push access       a deploy key, so OpenTofu can push its encrypted state
 #   1 host tools        scripts/setup-host.sh (OpenTofu, Ansible, Proxmox token)
 #   2 GitHub token      GH_RUNNER_PAT in /etc/homelab/secrets.env
 #   3 the CT            scripts/tofu.sh, this guest only
-#   4 OMV share         scripts/platform-mount.sh
+#   4 OMV share         scripts/platform-mount.sh (only with --omv-storage)
 #   5 install           scripts/ansible.sh platform (a snapshot first)
 #   6 panel login       platform-panel adduser (prints the TOTP key once)
 #   7 host-timer key    platform-panel addkey, saved as PLATFORM_READ_KEY
 #   8 runner tokens     scripts/runner-token.sh --install-timer
 #
-# Updating later: scripts/update-lxc.sh.
+# HOMELAB_DIR picks another folder for the checkout. Updating later:
+# scripts/update-lxc.sh.
 set -euo pipefail
 
 CTID=117
@@ -34,12 +45,14 @@ GUEST=platform
 NEW_NODE=eiyan2      # tofu/guests.tf
 ROOTFS=local-lvm     # tofu/modules/lxc, var.storage
 NEED_GB=12           # tofu/guests.tf, disk_gb
-OMV_STORAGE="omv-homelab"
+HOMELAB_REPO=${HOMELAB_REPO:-https://github.com/eiyanproject/homelab.git}
+HOMELAB_DIR=${HOMELAB_DIR:-/home/scripts/homelab}
 PANEL=${PLATFORM_PANEL_URL:-http://192.168.0.117:8080}
 DB=/var/lib/platform/panel.db
 OPT=${HOMELAB_OPT:-/opt/homelab}
 
 main() {
+  [[ -f "$(dirname "$0")/lib.sh" ]] || standalone "$@"
   local here root steps
   here=$(cd "$(dirname "$0")" && pwd)
   root=$(cd "$here/.." && pwd)
@@ -48,11 +61,12 @@ main() {
   report_failures
   steps=${HOMELAB_STEPS:-$here}   # tests point this at stand-ins
 
-  local confirm=no args=("$@")
+  local confirm=no omv_storage="" args=("$@")
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+      --omv-storage) omv_storage=$2; shift 2 ;;
+      -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
@@ -62,11 +76,12 @@ main() {
   load_secrets
 
   # ---- what is there (read-only) ----
-  local tools=no omv=no pat=no node mounted=no installed=no owner=no readkey=no timer=no
+  local push=no tools=no omv=no pat=no node mounted=no installed=no owner=no readkey=no timer=no
   if command -v tofu >/dev/null && [[ -x "$OPT/venv/bin/ansible-playbook" ]] &&
      has_secret PVE_API_TOKEN && has_secret TOFU_STATE_PASSPHRASE &&
      grep -qs '^alpine_template' "$root/tofu/site.auto.tfvars"; then tools=yes; fi
-  storage_active "$OMV_STORAGE" && omv=yes
+  can_push "$root" && push=yes
+  [[ -n "$omv_storage" ]] && storage_active "$omv_storage" && omv=yes
   has_secret GH_RUNNER_PAT && pat=yes
   node=$(ct_node "$CTID")
   if [[ -n "$node" ]]; then
@@ -85,12 +100,14 @@ main() {
   echo
   echo "  platform box: CT $CTID ($GUEST) on ${node:-$NEW_NODE}, panel $PANEL"
   echo
-  row "OMV share (storage $OMV_STORAGE)" "$omv" "by hand: Datacenter -> Storage -> Add -> NFS (docs/PLATFORM.md)"
+  row "0 push access (OpenTofu state)" "$push" "makes a deploy key; you add it in GitHub"
   row "1 host tools" "$tools" "setup-host.sh"
   row "2 GitHub token GH_RUNNER_PAT" "$pat" "asks for it"
   if [[ -n "$node" ]]; then row "3 CT $CTID" yes ""
   else row "3 CT $CTID" no "tofu.sh, this guest only (${free_gb:-?} GB free on $ROOTFS on $NEW_NODE, needs $NEED_GB)"; fi
-  row "4 OMV share bound at /mnt/omv" "$mounted" "platform-mount.sh (reboots the CT)"
+  if [[ $mounted == yes ]]; then row "4 OMV share bound at /mnt/omv" yes ""
+  elif [[ -n "$omv_storage" ]]; then row "4 OMV share bound at /mnt/omv" no "platform-mount.sh --storage $omv_storage (reboots the CT)"
+  else printf '  %-38s later  platform-mount.sh --storage <ID> --yes; backups wait until then\n' "4 OMV share bound at /mnt/omv"; fi
   row "5 installed" "$installed" "ansible.sh platform --yes (runs every time: snapshot, then only what changed)"
   row "6 panel login" "$owner" "asks for a password, prints the TOTP key"
   row "7 host-timer key PLATFORM_READ_KEY" "$readkey" "platform-panel addkey, saved without showing it"
@@ -109,8 +126,13 @@ main() {
     return 0
   fi
 
-  [[ $omv == yes ]] ||
-    die "storage $OMV_STORAGE is not active. Add the OMV share first: Datacenter -> Storage -> Add -> NFS, ID $OMV_STORAGE (docs/PLATFORM.md)"
+  [[ -z "$omv_storage" || $omv == yes ]] ||
+    die "storage $omv_storage is not active in Proxmox (pvesm status) - check the name, or leave --omv-storage out and bind it later"
+
+  if [[ $push == no ]]; then
+    say "0/8 push access"
+    setup_deploy_key "$root"
+  fi
 
   if [[ $tools == no ]]; then
     say "1/8 host tools"
@@ -135,9 +157,9 @@ main() {
     [[ -n "$node" ]] || die "OpenTofu finished but CT $CTID is not in the cluster"
   fi
 
-  if [[ $mounted == no ]]; then
+  if [[ $mounted == no && -n "$omv_storage" ]]; then
     say "4/8 OMV share"
-    "$steps/platform-mount.sh" --yes
+    "$steps/platform-mount.sh" --storage "$omv_storage" --yes
     wait_for "CT $CTID to start again" 120 run_on "$node" pct exec "$CTID" -- true
   fi
 
@@ -180,6 +202,7 @@ main() {
   cat <<NEXT
 
   Still by hand (docs/PLATFORM.md):
+    - The OMV share, if not bound yet: scripts/platform-mount.sh --storage <ID> --yes
     - Panel -> Settings -> Unlock changes: paste the age public key (age1...).
       Backups are refused until it is set. Then Status -> Back up now.
     - GlitchTip's first account:
@@ -188,6 +211,25 @@ main() {
     - Register platform (:8080) and glitchtip (:8000) on both mon LXCs.
     - GitHub repo variable RUNS_ON = ["self-hosted","homelab"], then run Samples.
 NEXT
+}
+
+# Downloaded on its own (curl): make HOMELAB_DIR a checkout and run its copy.
+standalone() {
+  local name
+  name=$(basename "$0")
+  command -v git >/dev/null || { echo "installing git"; apt-get update -qq && apt-get install -y -qq git >/dev/null; }
+  if [[ -e "$HOMELAB_DIR/.git" ]]; then
+    git -C "$HOMELAB_DIR" pull --ff-only -q || { echo "error: could not pull $HOMELAB_DIR (git -C $HOMELAB_DIR status)" >&2; exit 1; }
+  else
+    echo "making $HOMELAB_DIR a checkout of $HOMELAB_REPO"
+    mkdir -p "$HOMELAB_DIR"
+    git -C "$HOMELAB_DIR" init -q
+    git -C "$HOMELAB_DIR" remote add origin "$HOMELAB_REPO"
+    git -C "$HOMELAB_DIR" fetch -q origin main
+    git -C "$HOMELAB_DIR" checkout -q -f -B main --track origin/main
+  fi
+  [[ -f "$HOMELAB_DIR/scripts/$name" ]] || { echo "error: $HOMELAB_DIR has no scripts/$name" >&2; exit 1; }
+  HOMELAB_NO_PULL=1 exec bash "$HOMELAB_DIR/scripts/$name" "$@"
 }
 
 # row LABEL yes|no WHAT: one line of the plan.
