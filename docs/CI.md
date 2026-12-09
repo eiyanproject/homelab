@@ -62,12 +62,19 @@ skips them.
 `samples.yml` runs every workflow on `examples/` on each push that touches
 them. Its manual cases are **supposed to fail**, proving each gate works:
 
-| Case | Expected | Last run |
+| Case | Expected | 2026-12-09, GitHub-hosted |
 |---|---|---|
-| passing | green | see Actions |
-| python-lint-error | red at Lint | see Actions |
-| python-coverage-below-gate | red at the coverage gate | see Actions |
-| rust-clippy-warning | red at Lint | see Actions |
-| go-unformatted | red at Format | see Actions |
+| passing | green | green: Python (incl. Testcontainers PostgreSQL), Rust, Go, TypeScript (incl. Playwright) |
+| python-lint-error | red at Lint | red at Lint |
+| python-coverage-below-gate | red at the coverage gate | red at "Unit tests and coverage gate" |
+| rust-clippy-warning | red at Lint | red at Lint |
+| go-unformatted | red at Format | red at Format |
+
+Weekly mutation run on the samples, same day: cargo-mutants 12 caught / 1
+missed; mutmut 11 killed / 7 survived / 21 not covered by unit tests;
+gremlins 5 killed / 3 lived. Survivors are listed in each run's summary.
+
+Still to prove on the self-hosted runner once it's up: start **Samples**
+by hand with `runs-on` = `["self-hosted","homelab"]`.
 
 The Go mutation tool is gremlins (HOME-3: the last answer on the decision).
