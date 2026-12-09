@@ -328,8 +328,33 @@ type MountCheck struct {
 	probe func(root string, d Disk) MountState
 }
 
+// mountInfo lists this process's mounts; tests point it at a file of their own.
+var mountInfo = "/proc/self/mountinfo"
+
+// isMountPoint says whether root is a mount point. A plain folder at the same
+// path is not the share: writing there would fill the box's own small disk.
+func isMountPoint(root string) bool {
+	b, err := os.ReadFile(mountInfo)
+	if err != nil {
+		return false
+	}
+	want := filepath.Clean(root)
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		// mountinfo writes a space in a path as the four characters \040.
+		if len(f) > 4 && strings.ReplaceAll(f[4], `\040`, " ") == want {
+			return true
+		}
+	}
+	return false
+}
+
 func defaultProbe(root string, d Disk) MountState {
 	var s MountState
+	if !isMountPoint(root) {
+		s.Err = "not mounted"
+		return s
+	}
 	fi, err := os.Stat(root)
 	if err != nil || !fi.IsDir() {
 		s.Err = "not mounted"

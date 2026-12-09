@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,8 +120,28 @@ func TestMountCheckTimesOut(t *testing.T) {
 	}
 }
 
+// fakeMounts points the probe at a mount table listing only these paths.
+func fakeMounts(t *testing.T, paths ...string) {
+	t.Helper()
+	var b strings.Builder
+	for i, p := range paths {
+		fmt.Fprintf(&b, "%d 1 0:5%d / %s rw - ext4 /dev/x rw\n", 30+i, i, strings.ReplaceAll(p, " ", `\040`))
+	}
+	f := filepath.Join(t.TempDir(), "mountinfo")
+	if err := os.WriteFile(f, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := mountInfo
+	mountInfo = f
+	t.Cleanup(func() { mountInfo = old })
+}
+
 func TestMountCheckReal(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "omv share")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeMounts(t, "/", dir)
 	s := MountCheck{Root: dir, Timeout: time.Second, Disk: Statfs{}}.Check(context.Background())
 	if !s.Present || !s.Writable || s.FreeBytes == 0 {
 		t.Fatalf("state %+v", s)
@@ -128,6 +149,17 @@ func TestMountCheckReal(t *testing.T) {
 	missing := MountCheck{Root: filepath.Join(dir, "nope"), Timeout: time.Second, Disk: Statfs{}}.Check(context.Background())
 	if missing.Present || missing.Err != "not mounted" {
 		t.Fatalf("missing %+v", missing)
+	}
+}
+
+// A folder at the share's path with no mount behind it is the box's own disk:
+// the panel must not report it as the share.
+func TestMountCheckPlainFolderIsNotMounted(t *testing.T) {
+	dir := t.TempDir()
+	fakeMounts(t, "/")
+	s := MountCheck{Root: dir, Timeout: time.Second, Disk: Statfs{}}.Check(context.Background())
+	if s.Present || s.Writable || s.Err != "not mounted" {
+		t.Fatalf("plain folder reported as %+v", s)
 	}
 }
 

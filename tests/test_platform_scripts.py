@@ -18,7 +18,7 @@ DOCKER_STUB = r'''case "$*" in
 esac'''
 
 
-def backup_sandbox(recipient="age1example", omv=True, kept=14):
+def backup_sandbox(recipient="age1example", omv=True, kept=14, mounted=True):
     sb = Sandbox()
     sb.stub("age", AGE_STUB)
     sb.stub("sqlite3", SQLITE_STUB)
@@ -40,6 +40,8 @@ def backup_sandbox(recipient="age1example", omv=True, kept=14):
         "GLITCHTIP_ENV_FILE": str(gt_env),
         "PANEL_DB": str(sb.dir / "panel.db"),
         "COMPOSE": "docker compose -f compose.yaml",
+        # "/" is always a mount point; the sandbox folder never is.
+        "OMV_ROOT": "/" if mounted else str(sb.dir / "omv"),
     }
     return sb, env, omv_dir
 
@@ -89,6 +91,14 @@ class BackupTest(unittest.TestCase):
         self.assertTrue((sb.dir / "local" / "latest.dump").exists())
         self.assertFalse(any(c.startswith("curl") for c in sb.calls()))
         self.assertFalse((sb.dir / "state" / "backup-last-success").exists())
+
+    def test_backup_refuses_a_plain_folder_in_place_of_the_share(self):
+        sb, env, omv = backup_sandbox(mounted=False)
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not mounted", r.stderr)
+        self.assertEqual(list(omv.iterdir()), [])
+        self.assertTrue((sb.dir / "local" / "latest.dump").exists())
 
 
 @unittest.skipIf(ON_WINDOWS, "runs bash with stub commands; CI runs it on Linux")

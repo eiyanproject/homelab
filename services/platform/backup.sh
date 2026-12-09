@@ -19,6 +19,7 @@ LOCAL=${PLATFORM_LOCAL:-/srv/glitchtip/backups}
 GT_ENV=${GLITCHTIP_ENV_FILE:-/etc/glitchtip/env}
 PANEL_DB=${PANEL_DB:-/var/lib/platform/panel.db}
 COMPOSE=${COMPOSE:-docker compose -f /opt/glitchtip/compose.yaml}
+OMV_ROOT=${OMV_ROOT:-/mnt/omv}
 
 AGE_RECIPIENT="" BACKUP_DIR="" BACKUPS_KEPT=14 VM_URLS=""
 # shellcheck disable=SC1090
@@ -42,7 +43,10 @@ $COMPOSE exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 mv "$LOCAL/latest.dump.part" "$LOCAL/latest.dump"
 chmod 600 "$LOCAL/latest.dump"
 
-# 2-3. encrypted copy on OMV
+# 2-3. encrypted copy on OMV. A plain folder at the share's path is this box's
+# own small disk, so the share must be an actual mount point.
+awk -v m="$OMV_ROOT" '$5 == m { found = 1 } END { exit !found }' /proc/self/mountinfo ||
+  fail "the OMV share is not mounted at $OMV_ROOT - run scripts/platform-mount.sh on the host (local dump kept)"
 [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] ||
   fail "OMV folder $BACKUP_DIR is missing or not writable - is the share mounted? (local dump kept)"
 
