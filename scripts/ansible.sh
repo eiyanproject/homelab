@@ -80,6 +80,7 @@ main() {
   cd "$root/ansible"
   export ANSIBLE_COLLECTIONS_PATH="$OPT/collections"
   local ap="$OPT/venv/bin/ansible-playbook"
+  trust_nodes
 
   if [[ "$confirm" == yes ]]; then
     say "snapshots before applying"
@@ -93,6 +94,22 @@ main() {
   say "ansible-playbook $playbook ${mode[*]}"
   "$ap" -i inventory/hosts.yml "playbooks/$playbook.yml" "${mode[@]}" "${args[@]}"
   [[ "$confirm" == yes ]] || { echo; echo "check mode only. re-run with --yes to apply."; }
+}
+
+# trust_nodes: Ansible reaches the containers over SSH to their node with
+# paramiko, which reads only ~/.ssh/known_hosts and cannot ask "are you sure?".
+# Add each cluster node's key there once (they are on the LAN).
+trust_nodes() {
+  command -v ssh-keyscan >/dev/null || return 0
+  install -d -m 700 "$HOME/.ssh"
+  local ip
+  for ip in $(pvesh get /cluster/status --output-format json | python3 -c '
+import json, sys
+print(" ".join(n["ip"] for n in json.load(sys.stdin) if n.get("type") == "node" and n.get("ip")))'); do
+    ssh-keygen -F "$ip" >/dev/null 2>&1 && continue
+    ssh-keyscan -t ed25519 "$ip" 2>/dev/null >> "$HOME/.ssh/known_hosts" || true
+    echo "  trusted node $ip's SSH key"
+  done
 }
 
 main "$@"
