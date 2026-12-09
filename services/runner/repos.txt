@@ -1,5 +1,0 @@
-# Repositories the self-hosted runner serves, one owner/name per line.
-# A personal account has no account-wide runners, so each repo gets its own
-# runner registration. Adding a repo here: scripts/ansible.sh runner --yes, then
-# scripts/runner-token.sh --yes. The maintenance project adds the system repos.
-eiyanproject/homelab

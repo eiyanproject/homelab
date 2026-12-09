@@ -1,9 +1,0 @@
----
-# Kept in step with services/runner/Dockerfile (the image tag says which runner it holds).
-github_runner_version: "2.338.2"
-github_runner_image: "homelab-runner:{{ github_runner_version }}"
-# One registration per repo (a personal account has no account-wide runners).
-github_runner_repos_file: "{{ playbook_dir }}/../../services/runner/repos.txt"
-github_runner_repos: >-
-  {{ lookup('ansible.builtin.file', github_runner_repos_file).splitlines()
-     | map('trim') | reject('match', '^(#|$)') | list }}

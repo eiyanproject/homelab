@@ -53,7 +53,9 @@ main() {
   local module_ids
   module_ids=$(sed -nE 's/^ *ctid *= *([0-9]+).*/\1/p' guests.tf)
 
-  local work; work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+  local work; work=$(mktemp -d)
+  # shellcheck disable=SC2064 # expand now: the variable is local to main, gone by EXIT
+  trap "rm -rf '$work'" EXIT
   pvesh get /cluster/resources --type vm --output-format json > "$work/cluster.json"
 
   # todo: guests with no definition yet (to generate). pending: defined in an

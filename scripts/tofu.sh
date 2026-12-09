@@ -47,7 +47,8 @@ main() {
 
   local work plan
   work=$(mktemp -d /run/homelab-tofu.XXXXXX)
-  trap 'rm -rf "$work"' EXIT
+  # shellcheck disable=SC2064 # expand now: the variable is local to main, gone by EXIT
+  trap "rm -rf '$work'" EXIT
   plan="$work/plan.bin"
 
   cd "$root/tofu"

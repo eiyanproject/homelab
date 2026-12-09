@@ -1,5 +1,0 @@
----
-glitchtip_host: "{{ guest_ip }}"
-glitchtip_url: "http://{{ guest_ip }}:8000"
-glitchtip_event_days: 90
-glitchtip_backup_time: "02:30:00"

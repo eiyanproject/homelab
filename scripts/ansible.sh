@@ -6,12 +6,43 @@
 #
 #   scripts/ansible.sh base                      # check every guest, show diffs
 #   scripts/ansible.sh base --limit throwaway --yes
-#   scripts/ansible.sh runner --yes
-#   scripts/ansible.sh glitchtip --yes
+#   scripts/ansible.sh platform --yes
 #
 # The first argument is a playbook in ansible/playbooks/ (without .yml). Other
-# arguments go to ansible-playbook as they are.
+# arguments go to ansible-playbook as they are. With --yes, every container the
+# run targets gets a snapshot pre-ansible-<UTC time> first (the newest 3 are
+# kept), and the pct rollback command is printed.
 set -euo pipefail
+
+OPT=${HOMELAB_OPT:-/opt/homelab}
+KEEP_SNAPSHOTS=3
+
+# run_on NODE CMD...: run on this node, or over the cluster's root SSH.
+run_on() {
+  local node=$1; shift
+  if [[ "$node" == "$(hostname)" ]]; then "$@"; else ssh -o BatchMode=yes "root@$node" "$*"; fi
+}
+
+# snapshot GUESTS_JSON PLAYBOOK HOST...: snapshot each target, keep the newest few.
+snapshot() {
+  local guests=$1 playbook=$2; shift 2
+  local stamp name vmid node old s
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  for name in "$@"; do
+    read -r vmid node < <(python3 -c '
+import json, sys
+raw = json.load(open(sys.argv[1])); g = raw.get("value", raw).get(sys.argv[2])
+print(g["vmid"], g["node"]) if g else print("", "")' "$guests" "$name")
+    [[ -n "$vmid" ]] || die "$name is not in the OpenTofu output"
+    run_on "$node" pct snapshot "$vmid" "pre-ansible-$stamp" --description "before ansible $playbook"
+    echo "  CT $vmid ($name): snapshot pre-ansible-$stamp - to undo this run: pct rollback $vmid pre-ansible-$stamp"
+    old=$(run_on "$node" pct listsnapshot "$vmid" | { grep -o 'pre-ansible-[0-9TZ]*' || true; } | sort -u | head -n -"$KEEP_SNAPSHOTS")
+    for s in $old; do
+      run_on "$node" pct delsnapshot "$vmid" "$s"
+      echo "  CT $vmid: removed old snapshot $s"
+    done
+  done
+}
 
 main() {
   local here root
@@ -21,7 +52,7 @@ main() {
   source "$here/lib.sh"
   report_failures
 
-  [[ $# -ge 1 && "$1" != -* ]] || { sed -n '2,13p' "$0"; exit 1; }
+  [[ $# -ge 1 && "$1" != -* ]] || { sed -n '2,16p' "$0"; exit 1; }
   local playbook=$1; shift
   [[ -f "$root/ansible/playbooks/$playbook.yml" ]] || die "no playbook ansible/playbooks/$playbook.yml"
 
@@ -33,7 +64,7 @@ main() {
     esac
   done
   require_pve_host
-  [[ -x /opt/homelab/venv/bin/ansible-playbook ]] || die "Ansible not installed - run scripts/setup-host.sh --yes"
+  [[ -x "$OPT/venv/bin/ansible-playbook" ]] || die "Ansible not installed - run scripts/setup-host.sh --yes"
   [[ "$confirm" == yes ]] && self_pull "$root" "$0" "$playbook" "$@"
 
   load_secrets
@@ -41,8 +72,9 @@ main() {
   export TF_VAR_state_passphrase="$TOFU_STATE_PASSPHRASE" TF_VAR_pve_api_token="${PVE_API_TOKEN:-}"
 
   say "inventory from the OpenTofu state"
-  local work; work=$(mktemp -d /run/homelab-ansible.XXXXXX)
-  trap 'rm -rf "$work"' EXIT
+  local work; work=$(mktemp -d "${HOMELAB_RUN:-/run}/homelab-ansible.XXXXXX")
+  # shellcheck disable=SC2064 # expand now: the variable is local to main, gone by EXIT
+  trap "rm -rf '$work'" EXIT
   (cd "$root/tofu" && tofu init -input=false -lockfile=readonly >/dev/null && tofu output -json guests) > "$work/guests.json"
   pvesh get /cluster/status --output-format json > "$work/cluster.json"
   mkdir -p "$root/ansible/inventory"
@@ -51,10 +83,21 @@ main() {
 
   local mode=(--check --diff)
   [[ "$confirm" == yes ]] && mode=(--diff)
-  say "ansible-playbook $playbook ${mode[*]}"
   cd "$root/ansible"
-  ANSIBLE_COLLECTIONS_PATH=/opt/homelab/collections \
-    /opt/homelab/venv/bin/ansible-playbook -i inventory/hosts.yml "playbooks/$playbook.yml" "${mode[@]}" "${args[@]}"
+  export ANSIBLE_COLLECTIONS_PATH="$OPT/collections"
+  local ap="$OPT/venv/bin/ansible-playbook"
+
+  if [[ "$confirm" == yes ]]; then
+    say "snapshots before applying"
+    local targets
+    mapfile -t targets < <("$ap" -i inventory/hosts.yml "playbooks/$playbook.yml" --list-hosts "${args[@]}" |
+      awk '/hosts \(/ {f = 1; next} f && NF {print $1}')
+    [[ ${#targets[@]} -gt 0 ]] || die "the playbook matches no container"
+    snapshot "$work/guests.json" "$playbook" "${targets[@]}"
+  fi
+
+  say "ansible-playbook $playbook ${mode[*]}"
+  "$ap" -i inventory/hosts.yml "playbooks/$playbook.yml" "${mode[@]}" "${args[@]}"
   [[ "$confirm" == yes ]] || { echo; echo "check mode only. re-run with --yes to apply."; }
 }
 
