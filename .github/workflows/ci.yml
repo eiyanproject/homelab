@@ -1,0 +1,86 @@
+# HOME-7: checks for this repo. GitHub-hosted until the self-hosted runner is
+# up; then set the repository variable RUNS_ON to ["self-hosted","homelab"].
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: 1.13.10
+  ANSIBLE_CORE_VERSION: 2.22.0
+  ANSIBLE_LINT_VERSION: 26.11.0
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  tofu:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - name: tofu fmt
+        run: tofu fmt -check -recursive -diff tofu
+      - name: tofu validate
+        working-directory: tofu
+        run: |
+          tofu init -backend=false -input=false -lockfile=readonly
+          tofu validate
+
+  ansible-lint:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: ansible-lint
+        working-directory: ansible
+        run: |
+          pip install -q "ansible-core==$ANSIBLE_CORE_VERSION" "ansible-lint==$ANSIBLE_LINT_VERSION"
+          ansible-galaxy collection install -r requirements.yml
+          ansible-lint --offline playbooks roles
+
+  shellcheck:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck every script
+        run: |
+          mapfile -t files < <(git ls-files '*.sh')
+          docker run --rm -v "$PWD:/mnt" -w /mnt \
+            koalaman/shellcheck@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
+            -x "${files[@]}"
+
+  tests:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: script tests
+        run: python -m unittest discover -s tests -v
+
+  semgrep:
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: semgrep
+        run: |
+          pip install -q "semgrep==$SEMGREP_VERSION"
+          semgrep scan --config p/default --metrics=off --error --exclude examples

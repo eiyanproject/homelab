@@ -1,0 +1,74 @@
+# HOME-16: reusable TypeScript checks, in pipeline order:
+# eslint -> tsc --noEmit -> build -> unit tests -> Playwright smoke test
+# (optional, Chromium only, against the app the Playwright config starts)
+# -> npm audit -> Semgrep.
+#
+#   jobs:
+#     web:
+#       uses: eiyanproject/homelab/.github/workflows/typescript.yml@main
+#       with:
+#         playwright: true
+name: TypeScript checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory: { type: string, default: "." }
+      node-version: { type: string, default: "22" }
+      test-command: { type: string, default: "npm test --if-present" }
+      playwright: { type: boolean, default: false, description: "Run npx playwright test (the config's webServer starts the app)" }
+      audit-level: { type: string, default: "high" }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+  workflow_dispatch:
+    inputs:
+      working-directory: { type: string, default: "examples/typescript" }
+      playwright: { type: boolean, default: true }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  typescript:
+    runs-on: ${{ fromJSON(inputs.runs-on || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version || '22' }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory || '.' }}/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npx --no-install eslint .
+      - name: Types
+        run: npx --no-install tsc --noEmit
+      - name: Build
+        run: npm run build --if-present
+      - name: Unit tests
+        env:
+          CMD: ${{ inputs.test-command || 'npm test --if-present' }}
+        run: eval "$CMD"
+      - name: Playwright smoke test
+        if: inputs.playwright
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test --project=chromium
+      - name: Dependency audit
+        env:
+          LEVEL: ${{ inputs.audit-level || 'high' }}
+        run: npm audit --audit-level="$LEVEL"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Semgrep
+        run: |
+          pip install -q "semgrep==$SEMGREP_VERSION"
+          semgrep scan --config p/default --metrics=off --error .

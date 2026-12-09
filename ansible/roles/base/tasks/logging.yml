@@ -1,0 +1,33 @@
+---
+- name: Forward the journal to the node's VictoriaLogs
+  ansible.builtin.template:
+    src: 90-victorialogs.conf.j2
+    dest: /etc/rsyslog.d/90-victorialogs.conf
+    mode: "0644"
+  notify: Restart rsyslog
+
+# An unprivileged container has no kernel ring buffer; imklog would log an
+# error on every start (same fix as setup-guest-logging.sh).
+- name: Find rsyslog configs that load imklog
+  ansible.builtin.find:
+    paths: [/etc, /etc/rsyslog.d]
+    patterns: ["rsyslog.conf", "*.conf"]
+    contains: '^(module\(load="imklog"\)|\$ModLoad imklog)'
+    depth: 1
+  register: base_imklog
+
+- name: Disable imklog
+  ansible.builtin.replace:
+    path: "{{ item.path }}"
+    regexp: '^(module\(load="imklog"\)|\$ModLoad imklog)'
+    replace: '#\1'
+  loop: "{{ base_imklog.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  notify: Restart rsyslog
+
+- name: Rsyslog enabled and running
+  ansible.builtin.service:
+    name: rsyslog
+    enabled: true
+    state: started

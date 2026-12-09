@@ -1,0 +1,14 @@
+---
+- name: Base packages (Debian)
+  ansible.builtin.apt:
+    name: [tzdata, rsyslog, ca-certificates]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: OS updates (Debian)
+  ansible.builtin.apt:
+    upgrade: safe
+    update_cache: true
+    cache_valid_time: 3600
+  when: base_os_updates

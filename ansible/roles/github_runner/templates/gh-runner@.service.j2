@@ -1,0 +1,25 @@
+[Unit]
+Description=GitHub Actions runner for %i (ephemeral: one job per container)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+EnvironmentFile=/etc/gh-runner/%i.env
+Restart=always
+RestartSec=5
+# A fresh work directory and container for every job. The work directory has
+# the same path inside and outside, so a job's own `docker run -v` mounts work.
+ExecStartPre=-/usr/bin/docker rm -f gh-runner-%i
+ExecStartPre=/bin/sh -c 'rm -rf /srv/runner/work/%i && install -d -o 1001 -g 1001 /srv/runner/work/%i'
+ExecStartPre=/bin/sh -c 'test -s /etc/gh-runner/tokens/%i || { echo "no registration token yet: run scripts/runner-token.sh --yes on the Proxmox host"; exit 1; }'
+ExecStartPre=/bin/sh -c 'install -d -m 755 /run/gh-runner && install -m 400 -o 1001 /etc/gh-runner/tokens/%i /run/gh-runner/%i'
+ExecStart=/usr/bin/docker run --rm --name gh-runner-%i \
+  -e REPO=${REPO} -e WORK_DIR=/srv/runner/work/%i -e RUNNER_NAME={{ inventory_hostname }}-%i \
+  -v /run/gh-runner/%i:/run/runner-token:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /srv/runner/work/%i:/srv/runner/work/%i \
+  ${IMAGE}
+ExecStop=/usr/bin/docker stop -t 30 gh-runner-%i
+
+[Install]
+WantedBy=multi-user.target

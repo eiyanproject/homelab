@@ -1,0 +1,105 @@
+# HOME-18: reusable mutation tests, meant for a weekly schedule. Lists the
+# mutants the tests did not catch in the run summary. Never fails on
+# survivors, so it never blocks anything; it fails only if the tool itself
+# could not run.
+#
+#   on:
+#     schedule: [{ cron: "0 18 * * 0" }]   # Monday 03:00 JST
+#     workflow_dispatch:
+#   jobs:
+#     mutation:
+#       uses: eiyanproject/homelab/.github/workflows/mutation.yml@main
+#       with:
+#         language: rust
+name: Mutation tests
+
+on:
+  workflow_call:
+    inputs:
+      language: { type: string, required: true, description: "rust (cargo-mutants), python (mutmut) or go (gremlins)" }
+      working-directory: { type: string, default: "." }
+      timeout-minutes: { type: number, default: 120 }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+  workflow_dispatch:
+    inputs:
+      language: { type: choice, options: [rust, python, go], default: python }
+      working-directory: { type: string, default: "examples/python" }
+      timeout-minutes: { type: number, default: 60 }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+
+permissions:
+  contents: read
+
+env:
+  CARGO_MUTANTS_VERSION: 27.1.0
+  MUTMUT_VERSION: 3.8.1
+  GREMLINS_VERSION: v0.6.0
+
+jobs:
+  mutation:
+    runs-on: ${{ fromJSON(inputs.runs-on || '["ubuntu-latest"]') }}
+    timeout-minutes: ${{ fromJSON(inputs.timeout-minutes || 120) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # ---- Rust: cargo-mutants ----
+      - if: inputs.language == 'rust'
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
+      - if: inputs.language == 'rust'
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-mutants@${{ env.CARGO_MUTANTS_VERSION }}
+      - name: cargo mutants
+        if: inputs.language == 'rust'
+        run: |
+          # Exit 2 = mutants missed, 3 = timeouts: results, not failures.
+          set +e; cargo mutants --no-shuffle --colors never; rc=$?; set -e
+          { echo "## Mutation tests (cargo-mutants)"
+            echo "caught: $(wc -l < mutants.out/caught.txt), missed: $(wc -l < mutants.out/missed.txt), timeouts: $(wc -l < mutants.out/timeout.txt)"
+            echo '### Missed (survivors)'; echo '```'; cat mutants.out/missed.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -le 3 ] || exit "$rc"
+
+      # ---- Python: mutmut ----
+      - if: inputs.language == 'python'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: mutmut
+        if: inputs.language == 'python'
+        run: |
+          pip install -q "mutmut==$MUTMUT_VERSION" pytest
+          if ls requirements*.txt >/dev/null 2>&1; then for f in requirements*.txt; do pip install -q -r "$f"; done
+          elif [ -f pyproject.toml ]; then pip install -q -e ".[dev]" 2>/dev/null || pip install -q -e .; fi
+          set +e; mutmut run; rc=$?; set -e
+          mutmut results > survivors.txt || true
+          { echo "## Mutation tests (mutmut)"
+            echo '### Survivors'; echo '```'; cat survivors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -d mutants ] || exit "$rc"
+
+      # ---- Go: gremlins ----
+      - if: inputs.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ inputs.working-directory || '.' }}/go.mod
+      - name: gremlins
+        if: inputs.language == 'go'
+        run: |
+          go install "github.com/go-gremlins/gremlins/cmd/gremlins@$GREMLINS_VERSION"
+          set +e; gremlins unleash --output gremlins.json | tee gremlins.txt; rc=${PIPESTATUS[0]}; set -e
+          { echo "## Mutation tests (gremlins)"
+            echo '### Lived (survivors)'; echo '```'; grep -E 'LIVED|NOT COVERED' gremlins.txt || echo none; echo '```'
+            echo '```'; tail -n 12 gremlins.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -s gremlins.json ] || exit "$rc"
+
+      - name: Unknown language
+        if: inputs.language != 'rust' && inputs.language != 'python' && inputs.language != 'go'
+        env:
+          LANGUAGE: ${{ inputs.language }}
+        run: |
+          echo "language must be rust, python or go, not '$LANGUAGE'"
+          exit 1

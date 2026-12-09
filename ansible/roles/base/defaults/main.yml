@@ -1,0 +1,17 @@
+---
+# Timezone for every guest (the owner's, read off their PC on 2026-12-09).
+base_timezone: Asia/Tokyo
+
+# Upgrade the OS packages (apt upgrade / apk upgrade). In check mode this only
+# lists what would change.
+base_os_updates: true
+
+# Log shipping to the node's own VictoriaLogs (homelab-monitoring). Same file,
+# byte for byte, as homelab-monitoring's setup-guest-logging.sh writes, so the
+# two never fight. log_collector comes from the inventory.
+base_log_shipping: true
+base_log_port: 29514
+
+# Public SSH keys for root. Empty = leave authorized_keys alone. Ansible itself
+# does not need them (it goes through pct exec on the node).
+base_ssh_authorized_keys: []

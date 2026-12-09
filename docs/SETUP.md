@@ -1,0 +1,86 @@
+# Setting up the host
+
+Everything here runs on **one Proxmox node, as root** (eiyan is the natural
+choice). Every script prints its plan and changes nothing until `--yes`.
+
+## 1. The checkout (once)
+
+The repo is private, so the host needs a deploy key. It also pushes the
+encrypted OpenTofu state back, so the key needs **write** access.
+
+```bash
+ssh-keygen -t ed25519 -N '' -C "homelab@$(hostname)" -f /root/.ssh/homelab_deploy
+cat /root/.ssh/homelab_deploy.pub
+```
+
+Add that public key in GitHub: **eiyanproject/homelab → Settings → Deploy
+keys → Add deploy key**, tick **Allow write access**. Then:
+
+```bash
+cat >> /root/.ssh/config <<'EOF'
+Host github-homelab
+  HostName github.com
+  User git
+  IdentityFile /root/.ssh/homelab_deploy
+  IdentitiesOnly yes
+EOF
+mkdir -p /home/scripts && git clone github-homelab:eiyanproject/homelab.git /home/scripts/homelab
+cd /home/scripts/homelab
+```
+
+## 2. Tools, Proxmox token, passphrase
+
+```bash
+scripts/setup-host.sh          # plan
+scripts/setup-host.sh --yes
+```
+
+It installs OpenTofu and Ansible (pinned), creates the Proxmox user
+`homelab-tofu@pve` with its role and API token, generates the state
+passphrase, picks the Debian 13 template (downloading it on every node) and
+commits `tofu/site.auto.tfvars`.
+
+**Copy `TOFU_STATE_PASSPHRASE` from `/etc/homelab/secrets.env` into your
+password manager.** Without it the committed state can't be read (the way
+back is a fresh import).
+
+## 3. First plan
+
+```bash
+scripts/tofu.sh                # plan only: should create CT 117 and CT 118
+```
+
+## 4. Prove the LXC module (HOME-10)
+
+```bash
+scripts/tofu.sh -var throwaway=true --yes      # creates CT 199 tofu-throwaway
+scripts/ansible.sh base --limit throwaway      # check mode
+scripts/ansible.sh base --limit throwaway --yes
+scripts/tofu.sh --yes                          # throwaway=false again: destroys CT 199
+```
+
+The guard allows that last destroy only because CT 199 carries the
+`throwaway` tag.
+
+## 5. Import the existing guests (HOME-9)
+
+See [IMPORT.md](IMPORT.md).
+
+## 6. Base playbook on every guest (HOME-11)
+
+```bash
+scripts/ansible.sh base        # --check --diff on every imported container
+```
+
+Read the diff. Expected: timezone, package upgrades, maybe rsyslog on a guest
+that never got log shipping. To leave packages alone:
+`scripts/ansible.sh base -e base_os_updates=false`. Apply with `--yes`, one
+guest at a time with `--limit <name>` if you prefer.
+
+## 7. Runner and GlitchTip
+
+```bash
+scripts/tofu.sh --yes          # creates CT 117 and CT 118
+```
+
+Then [RUNNER.md](RUNNER.md) and [GLITCHTIP.md](GLITCHTIP.md).

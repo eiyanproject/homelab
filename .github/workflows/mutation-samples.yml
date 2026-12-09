@@ -1,0 +1,30 @@
+# HOME-18: the weekly mutation run, on the sample projects. Never blocks a merge.
+name: Weekly mutation tests
+
+on:
+  schedule:
+    - cron: "0 18 * * 0" # Monday 03:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    uses: ./.github/workflows/mutation.yml
+    with:
+      language: python
+      working-directory: examples/python
+      timeout-minutes: 30
+  rust:
+    uses: ./.github/workflows/mutation.yml
+    with:
+      language: rust
+      working-directory: examples/rust
+      timeout-minutes: 30
+  go:
+    uses: ./.github/workflows/mutation.yml
+    with:
+      language: go
+      working-directory: examples/go
+      timeout-minutes: 30

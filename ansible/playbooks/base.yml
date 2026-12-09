@@ -1,0 +1,8 @@
+---
+# HOME-11: the base every container gets. Run in check mode first:
+#   scripts/ansible.sh base
+- name: Base configuration
+  hosts: lxc
+  gather_facts: false
+  roles:
+    - base

@@ -1,0 +1,8 @@
+{#- Byte for byte what homelab-monitoring's setup-guest-logging.sh writes, so a
+    guest it already set up shows no change here. Change both together. -#}
+# homelab-monitoring - written by setup-guest-logging.sh, re-run it to change.
+if $programname == 'systemd-networkd-wait-online' and $msg contains 'Timeout occurred while waiting for network connectivity' then stop
+action(type="omfwd" target="{{ log_collector }}" port="{{ base_log_port }}" protocol="tcp"
+       template="RSYSLOG_SyslogProtocol23Format"
+       queue.type="LinkedList" queue.size="20000"
+       action.resumeRetryCount="-1" action.resumeInterval="10")

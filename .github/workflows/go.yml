@@ -1,0 +1,78 @@
+# HOME-15: reusable Go checks, in pipeline order:
+# gofmt -l (fails on output) -> go vet -> golangci-lint -> build -> go test
+# -cover with a coverage gate -> integration (optional) -> govulncheck -> Semgrep.
+#
+#   jobs:
+#     go:
+#       uses: eiyanproject/homelab/.github/workflows/go.yml@main
+#       with:
+#         coverage-min: 40
+name: Go checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory: { type: string, default: "." }
+      coverage-min: { type: number, default: 0, description: "Minimum total statement coverage, percent" }
+      integration-command: { type: string, default: "", description: "Empty skips, e.g. go test -tags integration ./..." }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+  workflow_dispatch:
+    inputs:
+      working-directory: { type: string, default: "examples/go" }
+      coverage-min: { type: number, default: 0 }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+
+permissions:
+  contents: read
+
+env:
+  GOLANGCI_LINT_VERSION: v2.15.0
+  GOVULNCHECK_VERSION: v1.10.0
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  go:
+    runs-on: ${{ fromJSON(inputs.runs-on || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ inputs.working-directory || '.' }}/go.mod
+          cache-dependency-path: ${{ inputs.working-directory || '.' }}/go.sum
+      - name: Format
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "not gofmt-formatted:"; echo "$out"; exit 1; fi
+      - name: Vet
+        run: go vet ./...
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          working-directory: ${{ inputs.working-directory || '.' }}
+      - name: Build
+        run: go build ./...
+      - name: Unit tests and coverage gate
+        env:
+          MIN: ${{ inputs.coverage-min || 0 }}
+        run: |
+          go test -coverprofile=coverage.out ./...
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+          echo "total coverage: ${total}% (gate ${MIN}%)"
+          awk -v t="$total" -v m="$MIN" 'BEGIN { exit !(t + 0 >= m + 0) }' || { echo "coverage ${total}% is below ${MIN}%"; exit 1; }
+      - name: Integration tests
+        if: inputs.integration-command != ''
+        env:
+          CMD: ${{ inputs.integration-command }}
+        run: eval "$CMD"
+      - name: Vulnerabilities
+        run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Semgrep
+        run: |
+          pip install -q "semgrep==$SEMGREP_VERSION"
+          semgrep scan --config p/default --metrics=off --error .

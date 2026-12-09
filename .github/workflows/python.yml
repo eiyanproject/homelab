@@ -1,0 +1,95 @@
+# HOME-13: reusable Python checks, in pipeline order:
+# format -> lint -> types -> unit tests with a coverage gate -> integration
+# (optional) -> pip-audit -> Semgrep.
+#
+# From a system repo:
+#   jobs:
+#     python:
+#       uses: eiyanproject/homelab/.github/workflows/python.yml@main
+#       with:
+#         coverage-min: 62          # today's number; only ever raise it
+#         package: myapp
+name: Python checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory: { type: string, default: "." }
+      python-version: { type: string, default: "3.13" }
+      package: { type: string, default: ".", description: "What --cov measures" }
+      coverage-min: { type: number, default: 0 }
+      install-command: { type: string, default: "", description: "Default: requirements*.txt, else pip install -e .[dev] or ." }
+      integration-command: { type: string, default: "", description: "Empty skips the integration stage, e.g. pytest -m integration" }
+      unit-command: { type: string, default: "pytest -m 'not integration'" }
+      runs-on: { type: string, default: '["ubuntu-latest"]', description: 'JSON list, e.g. ["self-hosted","homelab"]' }
+  workflow_dispatch:
+    inputs:
+      working-directory: { type: string, default: "examples/python" }
+      package: { type: string, default: "sample" }
+      coverage-min: { type: number, default: 0 }
+      integration-command: { type: string, default: "" }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+
+permissions:
+  contents: read
+
+env:
+  RUFF_VERSION: 0.17.6
+  MYPY_VERSION: 2.4.1
+  PYTEST_VERSION: 9.2.0
+  PYTEST_COV_VERSION: 7.1.0
+  PIP_AUDIT_VERSION: 2.10.1
+  SEMGREP_VERSION: 1.187.0
+
+jobs:
+  python:
+    runs-on: ${{ fromJSON(inputs.runs-on || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version || '3.13' }}
+      - name: Tools
+        run: |
+          python -m pip install -q --upgrade pip
+          pip install -q "ruff==$RUFF_VERSION" "mypy==$MYPY_VERSION" "pytest==$PYTEST_VERSION" "pytest-cov==$PYTEST_COV_VERSION"
+      - name: Format
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+      - name: Install the project
+        env:
+          INSTALL: ${{ inputs.install-command }}
+        run: |
+          if [ -n "$INSTALL" ]; then eval "$INSTALL"
+          elif ls requirements*.txt >/dev/null 2>&1; then for f in requirements*.txt; do pip install -q -r "$f"; done
+          elif [ -f pyproject.toml ]; then pip install -q -e ".[dev]" 2>/dev/null || pip install -q -e .
+          fi
+      - name: Types
+        run: mypy .
+      - name: Unit tests and coverage gate
+        env:
+          UNIT: ${{ inputs.unit-command || 'pytest -m ''not integration''' }}
+          PKG: ${{ inputs.package || '.' }}
+          MIN: ${{ inputs.coverage-min || 0 }}
+        run: eval "$UNIT --cov=\"$PKG\" --cov-report=term-missing --cov-fail-under=$MIN"
+      - name: Integration tests
+        if: inputs.integration-command != ''
+        env:
+          CMD: ${{ inputs.integration-command }}
+        run: eval "$CMD"
+      - name: Dependency audit
+        run: |
+          pip install -q "pip-audit==$PIP_AUDIT_VERSION"
+          if ls requirements*.txt >/dev/null 2>&1; then
+            for f in requirements*.txt; do pip-audit --progress-spinner off -r "$f"; done
+          else
+            pip-audit --progress-spinner off .
+          fi
+      - name: Semgrep
+        run: |
+          pip install -q "semgrep==$SEMGREP_VERSION"
+          semgrep scan --config p/default --metrics=off --error .

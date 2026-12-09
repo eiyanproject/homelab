@@ -1,0 +1,10 @@
+---
+# HOME-12: the self-hosted GitHub Actions runner (CT 117).
+#   scripts/ansible.sh runner          # check
+#   scripts/ansible.sh runner --yes
+- name: Self-hosted runner
+  hosts: runner
+  gather_facts: false
+  roles:
+    - base
+    - github_runner

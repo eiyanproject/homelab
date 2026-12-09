@@ -1,0 +1,10 @@
+---
+# HOME-19/20: GlitchTip (CT 118) with its nightly backup.
+#   scripts/ansible.sh glitchtip          # check
+#   scripts/ansible.sh glitchtip --yes
+- name: GlitchTip
+  hosts: glitchtip
+  gather_facts: false
+  roles:
+    - base
+    - glitchtip

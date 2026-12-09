@@ -1,0 +1,74 @@
+# HOME-14: reusable Rust checks, in pipeline order:
+# fmt -> clippy -D warnings -> build -> tests with a coverage gate (cargo-llvm-cov)
+# -> integration (optional) -> cargo audit -> Semgrep.
+#
+#   jobs:
+#     rust:
+#       uses: eiyanproject/homelab/.github/workflows/rust.yml@main
+#       with:
+#         coverage-min: 55
+name: Rust checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory: { type: string, default: "." }
+      toolchain: { type: string, default: "stable" }
+      coverage-min: { type: number, default: 0, description: "Minimum line coverage, percent" }
+      integration-command: { type: string, default: "", description: "Empty skips, e.g. cargo test -- --ignored" }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+  workflow_dispatch:
+    inputs:
+      working-directory: { type: string, default: "examples/rust" }
+      coverage-min: { type: number, default: 0 }
+      runs-on: { type: string, default: '["ubuntu-latest"]' }
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_VERSION: 1.187.0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: ${{ fromJSON(inputs.runs-on || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: ${{ inputs.toolchain || 'stable' }}
+          components: rustfmt, clippy, llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ inputs.working-directory || '.' }}
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-llvm-cov@0.9.2,cargo-audit@0.23.0
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Build
+        run: cargo build --all-targets
+      - name: Unit tests and coverage gate
+        env:
+          MIN: ${{ inputs.coverage-min || 0 }}
+        run: cargo llvm-cov --all-features --fail-under-lines "$MIN"
+      - name: Integration tests
+        if: inputs.integration-command != ''
+        env:
+          CMD: ${{ inputs.integration-command }}
+        run: eval "$CMD"
+      - name: Dependency audit
+        run: cargo audit
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Semgrep
+        run: |
+          pip install -q "semgrep==$SEMGREP_VERSION"
+          semgrep scan --config p/default --metrics=off --error .

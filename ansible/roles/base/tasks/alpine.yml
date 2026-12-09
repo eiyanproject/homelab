@@ -1,0 +1,12 @@
+---
+- name: Base packages (Alpine)
+  community.general.apk:
+    name: [tzdata, rsyslog, ca-certificates]
+    state: present
+    update_cache: true
+
+- name: OS updates (Alpine)
+  community.general.apk:
+    upgrade: true
+    update_cache: true
+  when: base_os_updates

@@ -1,0 +1,72 @@
+---
+- name: Docker
+  ansible.builtin.apt:
+    name: [docker.io, docker-buildx]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Container stdout to journald, so homelab-monitoring's rsyslog ships it.
+- name: Docker logs to journald
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: '{"log-driver": "journald", "log-opts": {"tag": "{{ "{{" }}.Name{{ "}}" }}"}}'
+    mode: "0644"
+  notify: Restart docker
+
+- name: Docker running
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Build context
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../services/runner/{{ item.name }}"
+    dest: "/opt/gh-runner/build/{{ item.name }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: Dockerfile, mode: "0644" }
+    - { name: entrypoint.sh, mode: "0755" }
+  register: github_runner_context
+
+- name: Runner image
+  community.docker.docker_image_build:
+    name: "{{ github_runner_image.split(':')[0] }}"
+    tag: "{{ github_runner_version }}"
+    path: /opt/gh-runner/build
+    args:
+      RUNNER_VERSION: "{{ github_runner_version }}"
+    rebuild: "{{ 'always' if github_runner_context.changed else 'never' }}"
+  notify: Restart runners
+
+- name: Per-repo settings
+  ansible.builtin.copy:
+    dest: "/etc/gh-runner/{{ item | replace('/', '__') }}.env"
+    content: |
+      REPO={{ item }}
+      IMAGE={{ github_runner_image }}
+    mode: "0644"
+  loop: "{{ github_runner_repos }}"
+  notify: Restart runners
+
+- name: Token directory (filled by the host's runner-token.sh)
+  ansible.builtin.file:
+    path: /etc/gh-runner/tokens
+    state: directory
+    mode: "0700"
+
+- name: Runner unit
+  ansible.builtin.template:
+    src: gh-runner@.service.j2
+    dest: /etc/systemd/system/gh-runner@.service
+    mode: "0644"
+  notify: Restart runners
+
+- name: Runners enabled
+  ansible.builtin.systemd_service:
+    name: "gh-runner@{{ item | replace('/', '__') }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ github_runner_repos }}"

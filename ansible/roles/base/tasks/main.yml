@@ -1,0 +1,51 @@
+---
+# Python is what Ansible modules run with. A guest without it is reported in
+# check mode and gets it on a real run; nothing else is checked there first.
+- name: Look for python3
+  ansible.builtin.raw: command -v python3 || true
+  register: base_python
+  changed_when: false
+  check_mode: false
+
+- name: Report a guest without python3 (check mode)
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} has no python3 - a run with --yes installs it first"
+  when: base_python.stdout | trim == '' and ansible_check_mode
+
+- name: Stop here for a guest without python3 (check mode)
+  ansible.builtin.meta: end_host
+  when: base_python.stdout | trim == '' and ansible_check_mode
+
+- name: Install python3
+  ansible.builtin.raw: >-
+    if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3;
+    elif command -v apk >/dev/null; then apk add --no-cache python3;
+    else echo "no apt-get or apk" >&2; exit 1; fi
+  when: base_python.stdout | trim == ''
+  changed_when: true
+
+- name: Gather facts
+  ansible.builtin.setup:
+    gather_subset: [min, pkg_mgr, distribution]
+
+- name: Debian guests
+  ansible.builtin.include_tasks: debian.yml
+  when: ansible_facts.pkg_mgr == 'apt'
+
+- name: Alpine guests
+  ansible.builtin.include_tasks: alpine.yml
+  when: ansible_facts.pkg_mgr == 'apk'
+
+- name: Timezone
+  community.general.timezone:
+    name: "{{ base_timezone }}"
+
+- name: Log shipping
+  ansible.builtin.include_tasks: logging.yml
+  when: base_log_shipping and log_collector | default('') | length > 0
+
+- name: Root SSH keys
+  ansible.posix.authorized_key:
+    user: root
+    key: "{{ item }}"
+  loop: "{{ base_ssh_authorized_keys }}"

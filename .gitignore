@@ -1,0 +1,13 @@
+.terraform/
+*.tfplan
+ansible/inventory/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+target/
+mutants/
+mutants.out*/
+coverage.out
+.venv/
+docs/IMPORT-GENERATE.log
