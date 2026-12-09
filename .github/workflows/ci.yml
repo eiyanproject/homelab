@@ -84,3 +84,12 @@ jobs:
         run: |
           pip install -q "semgrep==$SEMGREP_VERSION"
           semgrep scan --config p/default --metrics=off --error --exclude examples
+
+  # The platform box's control panel (services/panel): gofmt, vet,
+  # golangci-lint, build, tests with a coverage gate, govulncheck, Semgrep.
+  panel:
+    uses: ./.github/workflows/go.yml
+    with:
+      working-directory: services/panel
+      coverage-min: 0
+      runs-on: ${{ vars.RUNS_ON || '["ubuntu-latest"]' }}
