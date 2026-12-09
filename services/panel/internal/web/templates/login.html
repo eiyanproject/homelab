@@ -1,6 +1,6 @@
 {{define "content"}}
 <h2>Log in</h2>
-<form method="post" action="/login" class="card form">
+{{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- a Go template, not Django; login has no session yet, so no csrf token */}}<form method="post" action="/login" class="card form">
   <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
   <label>Code from your authenticator <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
   <button class="btn pri">Log in</button>

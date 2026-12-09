@@ -26,6 +26,7 @@ type Exec interface {
 type OSExec struct{}
 
 func (OSExec) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- callers pass fixed commands (docker, rc-service, the platform scripts); repo names are validated in settings
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
 

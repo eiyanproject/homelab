@@ -12,7 +12,7 @@
 <header>
   <h1>platform</h1>
   {{if .Version}}<span class="tag">{{.Version}}</span>{{end}}
-  {{if .CSRF}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small">Log out</button></form>{{end}}
+  {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- a Go template, not Django; owner forms carry the csrf field */}}{{if .CSRF}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small">Log out</button></form>{{end}}
 </header>
 <main>
   {{if .Flash}}<p class="flash">{{.Flash}}</p>{{end}}

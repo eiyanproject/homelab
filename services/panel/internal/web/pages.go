@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -125,16 +126,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ auth.Caller) {
 	}
 	s.d.Throttle.Success(ip)
 	ss := s.d.Sessions.Create(o.Name, 1, ip)
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: ss.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, sessionCookie(r, ss.ID, 0))
 	_ = s.d.Store.Audit("owner", "login", "", ip)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// sessionCookie is the owner's session cookie. The panel is served over plain
+// HTTP on the LAN, where a Secure cookie would never be sent back, so Secure
+// follows the request: set whenever the panel is reached over TLS.
+func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- LAN HTTP; Secure is set under TLS
+	return &http.Cookie{Name: cookieName, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode}
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, c auth.Caller) {
 	if c.Owner {
 		s.d.Sessions.Destroy(c.SessionID)
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, sessionCookie(r, "", -1))
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -204,7 +213,8 @@ func (s *Server) formAction(w http.ResponseWriter, r *http.Request, c auth.Calle
 		}
 		action = "failed"
 	}
-	http.Redirect(w, r, "/?done="+action, http.StatusSeeOther)
+	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- a same-site path; action is a known action name or busy/failed
+	http.Redirect(w, r, "/?done="+url.QueryEscape(action), http.StatusSeeOther)
 }
 
 // ---- settings ----

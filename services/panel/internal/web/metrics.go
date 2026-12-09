@@ -114,6 +114,7 @@ func (s *Server) serveMetrics(w http.ResponseWriter, _ *http.Request, _ auth.Cal
 		p("platform_backup_last_success_timestamp_seconds %d\n", ts.Unix())
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- text/plain metrics, never HTML
 	_, _ = w.Write([]byte(b.String()))
 }
 

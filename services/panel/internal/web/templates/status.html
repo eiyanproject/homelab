@@ -32,7 +32,7 @@
 <h2>Actions</h2>
 <div class="actions">
   {{$csrf := .CSRF}}
-  {{range .Data.Actions}}<form method="post" action="/actions/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn">{{label .}}</button></form>{{end}}
-  {{range .Data.Parts}}<form method="post" action="/actions/restart/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn bad">Restart {{.}}</button></form>{{end}}
+  {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- a Go template, not Django; owner forms carry the csrf field */}}{{range .Data.Actions}}<form method="post" action="/actions/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn">{{label .}}</button></form>{{end}}
+  {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- a Go template, not Django; owner forms carry the csrf field */}}{{range .Data.Parts}}<form method="post" action="/actions/restart/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn bad">Restart {{.}}</button></form>{{end}}
 </div>
 {{end}}
