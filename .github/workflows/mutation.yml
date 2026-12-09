@@ -74,7 +74,13 @@ jobs:
         run: |
           pip install -q "mutmut==$MUTMUT_VERSION" pytest
           if ls requirements*.txt >/dev/null 2>&1; then for f in requirements*.txt; do pip install -q -r "$f"; done
-          elif [ -f pyproject.toml ]; then pip install -q -e ".[dev]" 2>/dev/null || pip install -q -e .; fi
+          elif [ -f pyproject.toml ]; then
+            pip install -q ".[dev]" 2>/dev/null || pip install -q .
+            # Dependencies only: an installed copy of the project would shadow
+            # mutmut's mutated copy, and every mutant would read "no tests".
+            name=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["name"])')
+            pip uninstall -q -y "$name"
+          fi
           set +e; mutmut run; rc=$?; set -e
           mutmut results > survivors.txt || true
           { echo "## Mutation tests (mutmut)"
