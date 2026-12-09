@@ -1,0 +1,37 @@
+#!/sbin/openrc-run
+# Hands the cgroup v2 controllers down to this container's child groups, so
+# Docker can set memory and CPU limits (Ansible, eiyanproject/homelab).
+#
+# In an LXC nothing does this: the container's root group has the controllers
+# (cgroup.controllers) but passes none on (cgroup.subtree_control is empty),
+# so Docker's containers get no memory.max and fail to start. A group that
+# still has processes in it can't pass controllers on, so they move to init/
+# first - the same thing Docker-in-Docker's entrypoint does.
+description="Hand cgroup v2 controllers down to Docker"
+
+depend() {
+	before docker
+}
+
+start() {
+	ebegin "Handing cgroup controllers down"
+	cg=/sys/fs/cgroup
+	if [ ! -f "$cg/cgroup.controllers" ]; then
+		eend 0
+		return 0
+	fi
+	mkdir -p "$cg/init"
+	# (cgroup files always show size 0, so test what they hold, not -s)
+	tries=0
+	while [ -n "$(cat "$cg/cgroup.procs")" ] && [ "$tries" -lt 5 ]; do
+		while read -r pid; do
+			echo "$pid" > "$cg/init/cgroup.procs" 2>/dev/null || :
+		done < "$cg/cgroup.procs"
+		tries=$((tries + 1))
+	done
+	for c in $(cat "$cg/cgroup.controllers"); do
+		echo "+$c" > "$cg/cgroup.subtree_control" 2>/dev/null || :
+	done
+	grep -qw memory "$cg/cgroup.subtree_control"
+	eend $? "memory controller still off: $(cat "$cg/cgroup.subtree_control")"
+}

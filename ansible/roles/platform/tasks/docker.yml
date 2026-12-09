@@ -39,32 +39,42 @@
     label: "{{ item.key }}"
   notify: Restart docker
 
-# In an LXC, OpenRC leaves the cgroup v2 controllers off, so Docker can't set
-# memory limits (memory.max missing). Unified mode plus the cgroups boot
-# service turns them on; it takes effect from the CT's next boot.
-- name: OpenRC cgroup v2 mode
+# In an LXC nothing hands the cgroup v2 controllers down to child groups, so
+# Docker's containers get no memory.max and won't start with a memory limit.
+# cgroup-delegate does it at boot, before Docker (files/cgroup-delegate.initd).
+- name: OpenRC in cgroup v2 mode
   ansible.builtin.lineinfile:
     path: /etc/rc.conf
     regexp: '^#?rc_cgroup_mode='
     line: 'rc_cgroup_mode="unified"'
-  register: platform_cgroup_mode
 
-- name: cgroups service at boot
+- name: cgroup-delegate service
+  ansible.builtin.copy:
+    src: cgroup-delegate.initd
+    dest: /etc/init.d/cgroup-delegate
+    mode: "0755"
+
+- name: cgroup-delegate runs at boot
   ansible.builtin.service:
-    name: cgroups
+    name: cgroup-delegate
     enabled: true
     runlevel: boot
-  register: platform_cgroups_boot
+    state: started
 
-- name: Stop for a CT reboot so the cgroup change applies
-  ansible.builtin.fail:
-    msg: >-
-      cgroup settings changed. On the Proxmox host run: pct reboot 117
-      then run create-lxc.sh --yes again.
-  when: platform_cgroup_mode is changed or platform_cgroups_boot is changed
+- name: Docker starts after cgroup-delegate
+  ansible.builtin.lineinfile:
+    path: /etc/conf.d/docker
+    regexp: '^#?rc_need='
+    line: 'rc_need="cgroup-delegate"'
+  notify: Restart docker
 
 - name: Docker running
   ansible.builtin.service:
     name: docker
     enabled: true
     state: started
+
+# Containers made before the controllers were handed down need a fresh
+# Docker; restart now rather than at the end, before GlitchTip starts.
+- name: Apply the Docker restart now
+  ansible.builtin.meta: flush_handlers
