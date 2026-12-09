@@ -27,7 +27,7 @@
 
 1. **OMV is gone or the NFS mount hangs.** A stat on a dead NFS mount can block forever. Expect the panel and `/readyz` to keep answering, OMV shown "degraded" within 2 s. Test in Task 5 (`TestMountCheckTimesOut`).
 2. **Free-space reading fails** (statfs error). Expect the guard to treat it as below the upper floor (pause runners, log it), never as "plenty". Test in Task 6 (`TestGuardFailsSafeOnReadError`).
-3. **A settings PUT with an unknown field or a missing field.** Expect 400 for an unknown field; missing fields keep their current values (merge, then validate the whole). Test in Task 7 (`TestPutSettingsRejectsUnknownField`, `TestPutSettingsMergesMissing`).
+3. **A settings PUT with an unknown field or a missing field.** Expect 400 for an unknown field; missing fields keep their current values (merge, then validate the whole). Test in Task 9 (`TestPutSettingsRejectsUnknownField`, `TestPutSettingsMergesMissing`).
 4. **A TOTP code used twice** within its window (login or step-up). Expect the second use refused. Test in Task 4 (`TestTOTPReplayRefused`).
 5. **Restore test with no local dump yet** (fresh box, or the first backup failed). Expect a clear "no local backup yet" result, recorded, not a crash. Test in Task 8 (`test_restore_test_without_dump`).
 
@@ -74,7 +74,7 @@
 **Files:**
 - Create: `services/panel/go.mod` (module `github.com/eiyanproject/homelab/services/panel`, `go 1.26.11`)
 - Create: `services/panel/internal/settings/settings.go`, `settings_test.go`
-- Modify: `.github/workflows/ci.yml` (job `panel` calling `./.github/workflows/go.yml` with `working-directory: services/panel`, `coverage-min` = the number after Task 9)
+- Modify: `.github/workflows/ci.yml` (job `panel` calling `./.github/workflows/go.yml` with `working-directory: services/panel`, `coverage-min: 0` until Task 9 sets the measured number)
 
 **Interfaces:**
 - Produces:
@@ -147,7 +147,9 @@
       Containers(ctx, part string) ([]Container, error) // by label homelab.part
       Kill(ctx, id string) error
       PruneCI(ctx, unused time.Duration, keepCacheBytes int64) error // only homelab.part=ci images + builder cache
+      FinishedCI(ctx, since time.Time) ([]Finished, error) // docker events --filter label=homelab.part=ci --filter event=die
   }
+  type Finished struct{ ID string; ExitCode int; At time.Time } // feeds platform_ci_jobs_total{result="ok"|"failed"}
   type Services interface{ Start, Stop, Restart(ctx, name string) error; Running(ctx, name string) (bool, error) } // rc-service
   type Runners interface {
       Set(ctx, repos []string, memMiB, cpus int) error // writes /etc/gh-runner/<o>__<r>.env, symlinks /etc/init.d/gh-runner.<o>__<r> -> gh-runner, rc-update add; removes services for repos no longer listed
@@ -187,7 +189,7 @@
   func (o *Ops) Do(ctx, action, actor string) (Result, error) // actions: backup_now, restore_test, cleanup_now, runner_pause, runner_resume, restart:glitchtip|runners|panel
   type Result struct{ OK bool; Message string }
   ```
-  `ApplySettings` renders only what changed: `/etc/glitchtip/env` settings block (`GLITCHTIP_MAX_EVENT_LIFE_DAYS`, `GLITCHTIP_UPLOAD_DIR` mapped in compose) → restart GlitchTip; `/etc/crontabs/root` block between `# BEGIN platform` / `# END platform` (backup and clean-up times) → reload crond; `Runners.Set` for repos/caps; `/etc/platform/backup.env` (age recipient, dirs, keep count). Each file written with `WriteAtomic`; if any restart fails, every changed file is put back, the restarts are run again, the store is **not** updated, and the error is returned. On success: `PutSettings` + `Audit`. `Do` runs the scripts from Task 8 (`/opt/platform/backup.sh`, `restore-test.sh`, `cleanup.sh`) with a 30 min timeout and audits the result.
+  `ApplySettings` renders only what changed: `/etc/glitchtip/env` settings block (`GLITCHTIP_MAX_EVENT_LIFE_DAYS`) and `/opt/glitchtip/.env` (`GLITCHTIP_UPLOADS=<UploadsDir>`, read by compose for the uploads bind) → restart GlitchTip; `/etc/crontabs/root` block between `# BEGIN platform` / `# END platform` (backup and clean-up times) → reload crond; `Runners.Set` for repos/caps; `/etc/platform/backup.env` (age recipient, dirs, keep count). Each file written with `WriteAtomic`; if any restart fails, every changed file is put back, the restarts are run again, the store is **not** updated, and the error is returned. On success: `PutSettings` + `Audit`. `Do` runs the scripts from Task 8 (`/opt/platform/backup.sh`, `restore-test.sh`, `cleanup.sh`) with a 30 min timeout and audits the result.
 - [ ] **Step 1: Failing tests:** `TestApplyRendersOnlyChanged`, `TestFailedRestartRollsBack` (fake restart fails → files equal the originals, store unchanged, error returned), `TestActionAudited`, `TestUnknownActionRejected`.
 - [ ] **Step 2-4.** **Step 5: Commit** `panel: apply settings with rollback, actions`.
 
@@ -210,7 +212,7 @@
   - `test_backup_omv_missing_keeps_local_and_fails`: `BACKUP_DIR` absent → `latest.dump` written, exit 1, no metric push.
   - **`test_restore_test_without_dump`**: no `latest.dump` → exit 1, output `no local backup yet`.
   - `test_cleanup_targets_ci_only`: the docker calls carry `label=homelab.part=ci` and `until=72h`; `builder prune --keep-storage 2gb`.
-- [ ] **Step 2-4:** FAIL, implement (the panel DB copied with `sqlite3 .backup` semantics: use the panel's own `POST`-free path — the panel exposes nothing for this; copy with `sqlite3 /var/lib/platform/panel.db ".backup '<tmp>'"`, so add `sqlite` to the packages in Task 10), PASS; shellcheck clean.
+- [ ] **Step 2-4:** FAIL, implement (copy the panel DB with `sqlite3 /var/lib/platform/panel.db ".backup '<tmp>'"`, which is why Task 10 installs `sqlite`), PASS; shellcheck clean.
 - [ ] **Step 5: Commit** (+x bits) `platform: encrypted backups to OMV, restore test, CI clean-up`.
 
 ### Task 9: HTTP: API, pages, health, metrics, CLI
@@ -222,6 +224,7 @@
 **Interfaces:**
 - Consumes: Tasks 3-7.
 - Produces: routes from the spec's API table, plus pages `/`, `/storage`, `/backups`, `/glitchtip`, `/runner`, `/actions`, `/keys`, `/audit`, `/login`, `/logout`; public `/healthz`, `/readyz`, `/metrics`, `/login`, `/static/*`. `platform-panel serve --listen :8080 --db /var/lib/platform/panel.db`; `platform-panel adduser` prints the TOTP setup key on its own line.
+  `/readyz`: Docker `Ping` ok and `GET http://127.0.0.1:8000/` answers below 500 within 2 s (`platform_part_up{part="glitchtip"}` uses the same check, every 30 s).
   Metrics names exactly as in the spec: `platform_build_info{version,commit}`, `platform_http_requests_total{route,code}`, `platform_http_request_duration_seconds{route}`, `platform_disk_free_bytes`, `platform_part_up{part}`, `platform_runner_state{state}`, `platform_ci_jobs_total{result}`, `platform_backup_last_success_timestamp_seconds`, `platform_disk_guard_trips_total`.
   Errors: `{"error":{"code":"...","message":"..."}}`; a panic or internal error → 500 with `code":"internal"`, detail only in the log. Forms carry a CSRF token; cookie `HttpOnly; SameSite=Strict`.
 - [ ] **Step 1: Failing tests:** `TestReadyz200`, `TestReadyz503WhenDockerDown`, `TestReadyzDegradedWhenOMVMissing` (200, body `"degraded"`), `TestMetricsNames`, `TestStatusNeedsAuth`, **`TestPutSettingsRejectsUnknownField`** (400), **`TestPutSettingsMergesMissing`**, `TestPutSettingsInvalid400NamesField`, `TestInternalErrorIsGeneric` (no stack trace or path in body), `TestFormWithoutCSRF403`, `TestEscapesJobOutput` (`<script>` in a container name renders escaped), `TestAdduserPrintsKeyOnOwnLine`.
@@ -260,8 +263,8 @@
 ### Task 12: Docs, secrets example, open items
 
 **Files:**
-- Create: `docs/PLATFORM.md` (replaces `docs/RUNNER.md`, `docs/GLITCHTIP.md`: install, the owner's hand steps from the spec incl. `adduser` and `PLATFORM_READ_KEY`, the NFS export options and uid 100000, the GlitchTip ntfy webhook, the rehearsal table with five empty rows, update and rollback, the jobs table: job, when, depends on, failure signal)
-- Create: `docs/OPEN-ITEMS.md` (one list: everything "Needs you" in Plane HOME, the OMV-drives question, the `/readyz` SLO panel, CI.md's "still to prove") [SCOPE-04]
+- Create: `docs/PLATFORM.md` (replaces `docs/RUNNER.md`, `docs/GLITCHTIP.md`: install, the owner's hand steps from the spec incl. `adduser` and `PLATFORM_READ_KEY`, the NFS export options and uid 100000, the GlitchTip ntfy webhook, the rehearsal table with five empty rows, update and rollback, the monthly update routine with critical/high fixes in 14 days, the jobs table: job, when, depends on, failure signal, the targets and how to read the success measure, "Require approval for outside collaborators" on any public repo that registers)
+- Create: `docs/OPEN-ITEMS.md` (one list: everything "Needs you" in Plane HOME, OMV's own snapshots of the share (owner, optional), CI.md's "still to prove") [SCOPE-04]
 - Create: `secrets.env.example` (key names only: `PVE_API_TOKEN=`, `TOFU_STATE_PASSPHRASE=`, `GH_RUNNER_PAT=`, `PLATFORM_READ_KEY=`)
 - Modify: `.gitignore` (+ `.env`, `secrets.env`), `docs/ENDPOINTS.md` (CT 117 `:8000`, `:8080`; remove CT 118; `PLATFORM_READ_KEY`, the Command Center key, the age key pair with the private half "owner's password manager only", the OMV share `omv-homelab`; accounts on the box), `README.md`, `docs/SETUP.md`, `docs/NEW-SYSTEM.md` (journald → syslog on Alpine), `CLAUDE.md` (Docker log driver rule: journald on Debian, syslog on Alpine)
 - Delete: `docs/RUNNER.md`, `docs/GLITCHTIP.md`
