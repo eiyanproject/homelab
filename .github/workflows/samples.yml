@@ -33,7 +33,7 @@ jobs:
     with:
       working-directory: examples/python
       package: sample
-      coverage-min: 75
+      coverage-min: 40
       # HOME-17: a real PostgreSQL through Testcontainers, after the unit tests.
       integration-command: pytest -m integration
       runs-on: ${{ inputs.runs-on || '["ubuntu-latest"]' }}

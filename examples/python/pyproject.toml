@@ -24,3 +24,6 @@ ignore_missing_imports = true
 [tool.mutmut]
 paths_to_mutate = ["sample/"]
 pytest_add_cli_args = ["-m", "not integration"]
+
+[tool.ruff]
+line-length = 100
