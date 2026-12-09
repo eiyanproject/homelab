@@ -39,6 +39,30 @@
     label: "{{ item.key }}"
   notify: Restart docker
 
+# In an LXC, OpenRC leaves the cgroup v2 controllers off, so Docker can't set
+# memory limits (memory.max missing). Unified mode plus the cgroups boot
+# service turns them on; it takes effect from the CT's next boot.
+- name: OpenRC cgroup v2 mode
+  ansible.builtin.lineinfile:
+    path: /etc/rc.conf
+    regexp: '^#?rc_cgroup_mode='
+    line: 'rc_cgroup_mode="unified"'
+  register: platform_cgroup_mode
+
+- name: cgroups service at boot
+  ansible.builtin.service:
+    name: cgroups
+    enabled: true
+    runlevel: boot
+  register: platform_cgroups_boot
+
+- name: Stop for a CT reboot so the cgroup change applies
+  ansible.builtin.fail:
+    msg: >-
+      cgroup settings changed. On the Proxmox host run: pct reboot 117
+      then run create-lxc.sh --yes again.
+  when: platform_cgroup_mode is changed or platform_cgroups_boot is changed
+
 - name: Docker running
   ansible.builtin.service:
     name: docker
