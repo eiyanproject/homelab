@@ -23,8 +23,9 @@ Existing systems keep their scripts until the maintenance project moves them.
    ```
 3. **Add its role** in `ansible/roles/<name>` and a playbook
    `ansible/playbooks/<name>.yml` that runs `base` first. Follow
-   `roles/glitchtip`: secrets generated inside the container, Docker logs to
-   journald, a backup timer, `/metrics`.
+   `roles/platform`: secrets generated inside the container, Docker logs to
+   journald on Debian (systemd) or syslog on Alpine (OpenRC), a backup with
+   a restore test, `/metrics`.
 4. **Record** its address and keys in `docs/ENDPOINTS.md`.
 5. **Commit, push, then on the host:**
    ```bash

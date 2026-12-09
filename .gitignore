@@ -11,3 +11,5 @@ mutants.out*/
 coverage.out
 .venv/
 docs/IMPORT-GENERATE.log
+.env
+secrets.env

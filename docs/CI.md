@@ -74,7 +74,7 @@ Weekly mutation run on the samples, same day: cargo-mutants 12 caught / 1
 missed; mutmut 11 killed / 7 survived / 21 not covered by unit tests;
 gremlins 5 killed / 3 lived. Survivors are listed in each run's summary.
 
-Still to prove on the self-hosted runner once it's up: start **Samples**
+Still to prove on the platform box once it is up: start **Samples**
 by hand with `runs-on` = `["self-hosted","homelab"]`.
 
 The Go mutation tool is gremlins (HOME-3: the last answer on the decision).

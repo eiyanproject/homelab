@@ -34,15 +34,23 @@ has the shape; docs/ has the runbooks.
 - RAM is the limit (eiyan 7.4 GiB, eiyan2 15.5 GiB). Re-read free memory from
   VictoriaMetrics (192.168.0.200:8428) before sizing a guest.
 - Every new service: an install/update path (Ansible role), `/metrics`
-  registered with homelab-monitoring on both nodes, logs to journald (Docker
-  log driver `journald`), backups with a restore test, an ENDPOINTS.md entry.
+  registered with homelab-monitoring on both nodes, logs shipped by rsyslog
+  (Docker log driver `journald` on Debian, `syslog` on Alpine/OpenRC), backups
+  with a restore test, an ENDPOINTS.md entry.
 - No Claude API key and nothing paid. No AI step in CI.
 - Every workflow has `workflow_dispatch`.
 - New .sh files: `git update-index --chmod=+x` (authored on Windows).
+- The platform panel owns its settings (SQLite on the box); Ansible only
+  installs and never writes a setting the panel renders.
+- The panel (`services/panel`, Go): the owner's PC has a broken local Go, so
+  run gofmt, vet, tests and golangci-lint in Docker (`golang:1.26`,
+  `golangci/golangci-lint:v2.15.0`).
 
 ## Tests
 
-- `python -m unittest discover -s tests` - the host scripts' Python helpers.
+- `python -m unittest discover -s tests` - the host scripts and their Python
+  helpers (the bash ones run on Linux only).
+- `go test ./...` in `services/panel` (CI gate: 67 % coverage).
 - CI (`.github/workflows/ci.yml`): `tofu fmt`/`validate`, ansible-lint,
   shellcheck, these tests, Semgrep.
 - `.github/workflows/samples.yml` runs every shared workflow on `examples/`;

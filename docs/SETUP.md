@@ -47,7 +47,7 @@ back is a fresh import).
 ## 3. First plan
 
 ```bash
-scripts/tofu.sh                # plan only: should create CT 117 and CT 118
+scripts/tofu.sh                # plan only: should create CT 117 platform
 ```
 
 ## 4. Prove the LXC module (HOME-10)
@@ -77,10 +77,7 @@ that never got log shipping. To leave packages alone:
 `scripts/ansible.sh base -e base_os_updates=false`. Apply with `--yes`, one
 guest at a time with `--limit <name>` if you prefer.
 
-## 7. Runner and GlitchTip
+## 7. The platform box (runner, GlitchTip, panel)
 
-```bash
-scripts/tofu.sh --yes          # creates CT 117 and CT 118
-```
-
-Then [RUNNER.md](RUNNER.md) and [GLITCHTIP.md](GLITCHTIP.md).
+See [PLATFORM.md](PLATFORM.md): the OMV share and the hand steps first, then
+`tofu.sh`, `platform-mount.sh` and `ansible.sh platform`.
