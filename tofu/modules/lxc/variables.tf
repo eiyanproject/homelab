@@ -94,3 +94,19 @@ variable "ssh_public_keys" {
   type    = list(string)
   default = []
 }
+
+variable "keyctl" {
+  type        = bool
+  default     = false
+  description = "keyctl feature; only if Docker in the container fails on keyring calls."
+}
+
+variable "firewall_rules" {
+  type = list(object({
+    port    = number
+    source  = string
+    comment = string
+  }))
+  default     = []
+  description = "Inbound TCP allowed (port from source). Non-empty turns the CT firewall on with input DROP."
+}

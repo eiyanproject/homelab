@@ -7,30 +7,26 @@
 locals {
   new_guests = merge(
     {
-      # HOME-12: the self-hosted GitHub Actions runner. Docker inside for
-      # job containers and Testcontainers, so nesting.
-      runner = {
+      # The platform box (docs/superpowers/specs/2026-12-09-platform-box-design.md):
+      # the GitHub Actions runner and GlitchTip on one Docker engine, plus the
+      # control panel. Docker inside, so nesting. Sizes: see the design's
+      # disk budget (about 3.5 GB at rest, 7 GB peak).
+      platform = {
         ctid      = 117
         node      = "eiyan2"
-        hostname  = "gh-runner"
+        hostname  = "platform"
+        os        = "alpine"
         cores     = 4
-        memory_mb = 4096
-        swap_mb   = 1024
-        disk_gb   = 40
-        nesting   = true
-        tags      = ["ci"]
-      }
-      # HOME-19: GlitchTip (web, worker, PostgreSQL, Valkey in Docker).
-      glitchtip = {
-        ctid      = 118
-        node      = "eiyan2"
-        hostname  = "glitchtip"
-        cores     = 2
-        memory_mb = 1024
+        memory_mb = 3072
         swap_mb   = 512
         disk_gb   = 12
         nesting   = true
-        tags      = ["monitoring"]
+        keyctl    = false
+        tags      = ["ci", "monitoring"]
+        firewall = [
+          { port = 8000, source = "192.168.0.0/24", comment = "GlitchTip" },
+          { port = 8080, source = "192.168.0.0/24", comment = "platform panel" },
+        ]
       }
     },
     # HOME-10: the throwaway guest that proves the module creates and destroys.
@@ -44,8 +40,11 @@ locals {
         memory_mb = 256
         swap_mb   = 0
         disk_gb   = 2
+        os        = "debian"
         nesting   = false
+        keyctl    = false
         tags      = ["throwaway"]
+        firewall  = []
       }
     } : {}
   )
@@ -60,13 +59,17 @@ module "guest" {
   hostname  = each.value.hostname
   ip_cidr   = "192.168.0.${each.value.ctid}/${var.lan_prefix}"
   gateway   = var.gateway
-  template  = var.debian_template
+  template  = each.value.os == "alpine" ? var.alpine_template : var.debian_template
+  os_type   = each.value.os
   cores     = each.value.cores
   memory_mb = each.value.memory_mb
   swap_mb   = each.value.swap_mb
   disk_gb   = each.value.disk_gb
   nesting   = each.value.nesting
+  keyctl    = each.value.keyctl
   tags      = each.value.tags
+
+  firewall_rules = each.value.firewall
 }
 
 output "guests" {

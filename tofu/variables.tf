@@ -20,6 +20,11 @@ variable "debian_template" {
   description = "Template for new Debian guests. Fixed once in site.auto.tfvars: changing it would replace guests made from it."
 }
 
+variable "alpine_template" {
+  type        = string
+  description = "Template for new Alpine guests. Fixed once in site.auto.tfvars, like debian_template."
+}
+
 variable "lan_prefix" {
   type        = number
   default     = 24

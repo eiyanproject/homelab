@@ -8,8 +8,8 @@
 #   3. Proxmox user homelab-tofu@pve, role HomelabTofu, API token "tofu";
 #      its secret goes to /etc/homelab/secrets.env (mode 600), never to git
 #   4. The state passphrase (HOME-2), generated into the same file
-#   5. tofu/site.auto.tfvars (API address, gateway, Debian template), and the
-#      template downloaded on every node that needs it
+#   5. tofu/site.auto.tfvars (API address, gateway, Debian and Alpine
+#      templates), and the templates downloaded on every node
 #
 # RUN THIS ON THE PROXMOX HOST, in the checkout (see docs/SETUP.md):
 #   scripts/setup-host.sh          # plan only
@@ -23,6 +23,9 @@ PARAMIKO_VERSION=5.1.0
 VENV=/opt/homelab/venv
 GATEWAY=${GATEWAY:-192.168.0.1}
 TEMPLATE_PATTERN='debian-13-standard_.*_amd64\.tar\.zst'
+# Alpine for the platform box. The newest one offered; check in the plan that
+# its release is at least two weeks old before --yes (house rule).
+ALPINE_PATTERN='alpine-3\.[0-9]+-default_[0-9]+_amd64\.tar\.xz'
 
 main() {
   local here root
@@ -66,6 +69,12 @@ for n in json.load(sys.stdin):
     template=$(sed -nE 's/^debian_template *= *"local:vztmpl\/(.*)"/\1/p' "$root/tofu/site.auto.tfvars")
   fi
   [[ -n "$template" ]] || die "no Debian 13 template offered by pveam - run pveam update"
+  local alpine
+  alpine=$(pveam available --section system 2>/dev/null | awk '{print $2}' | grep -E "^${ALPINE_PATTERN}$" | sort -V | tail -1 || true)
+  if [[ -f "$root/tofu/site.auto.tfvars" ]] && grep -q '^alpine_template' "$root/tofu/site.auto.tfvars"; then
+    alpine=$(sed -nE 's/^alpine_template *= *"local:vztmpl\/(.*)"/\1/p' "$root/tofu/site.auto.tfvars")
+  fi
+  [[ -n "$alpine" ]] || die "no Alpine template offered by pveam - run pveam update"
 
   local nodes
   nodes=$(pvesh get /nodes --output-format json | python3 -c 'import json,sys; print(" ".join(sorted(n["node"] for n in json.load(sys.stdin) if n.get("status") == "online")))')
@@ -76,7 +85,7 @@ for n in json.load(sys.stdin):
   echo "  Ansible     ${have_ansible:-none} -> ansible-core $ANSIBLE_CORE_VERSION in $VENV"
   echo "  PVE user    homelab-tofu@pve: $user_ok, role HomelabTofu: $role_ok, token tofu: $token_ok"
   echo "  secrets     $HOMELAB_SECRETS: PVE_API_TOKEN $(has_secret PVE_API_TOKEN && echo set || echo 'to create'), TOFU_STATE_PASSPHRASE $(has_secret TOFU_STATE_PASSPHRASE && echo set || echo 'to create')"
-  echo "  template    $template on: $nodes"
+  echo "  templates   $template, $alpine on: $nodes"
   echo "  tfvars      tofu/site.auto.tfvars $( [[ -f "$root/tofu/site.auto.tfvars" ]] && echo 'present - kept' || echo 'to write and commit')"
 
   if [[ "$confirm" != yes ]]; then echo; echo "plan only. re-run with --yes to apply."; exit 0; fi
@@ -138,14 +147,16 @@ for n in json.load(sys.stdin):
   fi
 
   # ---- 5. template and tfvars ----
-  local n
+  local n t
   for n in $nodes; do
-    if pvesh get "/nodes/$n/storage/local/content" --content vztmpl --output-format json | grep -q "$template"; then
-      echo "  template present on $n"
-    else
-      say "downloading $template on $n"
-      pvesh create "/nodes/$n/aplinfo" --storage local --template "$template" >/dev/null
-    fi
+    for t in "$template" "$alpine"; do
+      if pvesh get "/nodes/$n/storage/local/content" --content vztmpl --output-format json | grep -q "$t"; then
+        echo "  $t present on $n"
+      else
+        say "downloading $t on $n"
+        pvesh create "/nodes/$n/aplinfo" --storage local --template "$t" >/dev/null
+      fi
+    done
   done
   if [[ ! -f "$root/tofu/site.auto.tfvars" ]]; then
     cat > "$root/tofu/site.auto.tfvars" <<TFVARS
@@ -153,10 +164,17 @@ for n in json.load(sys.stdin):
 pve_endpoint    = "https://${node_ip}:8006/"
 gateway         = "${GATEWAY}"
 debian_template = "local:vztmpl/${template}"
+alpine_template = "local:vztmpl/${alpine}"
 TFVARS
     git -C "$root" add tofu/site.auto.tfvars
     git -C "$root" -c user.name="homelab host $node" -c user.email="homelab@$node.invalid" \
       commit -q -m "tofu: site settings from $node"
+    git -C "$root" push -q origin HEAD || warn "could not push - git -C $root push"
+  elif ! grep -q '^alpine_template' "$root/tofu/site.auto.tfvars"; then
+    printf 'alpine_template = "local:vztmpl/%s"\n' "$alpine" >> "$root/tofu/site.auto.tfvars"
+    git -C "$root" add tofu/site.auto.tfvars
+    git -C "$root" -c user.name="homelab host $node" -c user.email="homelab@$node.invalid" \
+      commit -q -m "tofu: Alpine template from $node"
     git -C "$root" push -q origin HEAD || warn "could not push - git -C $root push"
   fi
 
