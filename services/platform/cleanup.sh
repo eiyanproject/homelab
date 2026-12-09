@@ -9,13 +9,20 @@
 set -euo pipefail
 
 ENV_FILE=${PLATFORM_CLEANUP_ENV:-/etc/platform/cleanup.env}
+STATE=${PLATFORM_STATE:-/var/lib/platform}
 CLEANUP_UNUSED_HOURS=72 KEEP_CACHE_BYTES=2147483648
 # shellcheck disable=SC1090
 [[ -f "$ENV_FILE" ]] && . "$ENV_FILE"
+
+mkdir -p "$STATE"
+result() { printf '%s %s %s\n' "$1" "$(date +%s)" "$2" > "$STATE/cleanup-last-result"; }
+trap 'result failed "a docker prune failed - see the log"' ERR
 
 before=$(df -Pk / | awk 'NR==2 {print $4}')
 docker container prune -f --filter 'label!=homelab.part=glitchtip' >/dev/null
 docker image prune -a -f --filter "until=${CLEANUP_UNUSED_HOURS}h" --filter 'label!=homelab.keep=1' >/dev/null
 docker builder prune -f --keep-storage "$KEEP_CACHE_BYTES" >/dev/null
 after=$(df -Pk / | awk 'NR==2 {print $4}')
-echo "cleanup ok: freed $(( (after - before) / 1024 )) MiB, $(( after / 1024 )) MiB free"
+msg="freed $(( (after - before) / 1024 )) MiB, $(( after / 1024 )) MiB free"
+result ok "$msg"
+echo "cleanup ok: $msg"

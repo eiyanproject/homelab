@@ -108,7 +108,7 @@ class RestoreAndCleanupTest(unittest.TestCase):
         sb.stub("docker")
         env_file = sb.dir / "cleanup.env"
         env_file.write_text("CLEANUP_UNUSED_HOURS=72\nKEEP_CACHE_BYTES=2147483648\n")
-        r = sb.run(CLEANUP, env={"PLATFORM_CLEANUP_ENV": str(env_file)})
+        r = sb.run(CLEANUP, env={"PLATFORM_CLEANUP_ENV": str(env_file), "PLATFORM_STATE": str(sb.dir / "state")})
         self.assertEqual(r.returncode, 0, r.stderr)
         calls = sb.calls()
         self.assertEqual(calls, [
@@ -117,6 +117,7 @@ class RestoreAndCleanupTest(unittest.TestCase):
             "docker builder prune -f --keep-storage 2147483648",
         ])
         self.assertIn("cleanup ok", r.stdout)
+        self.assertTrue((sb.dir / "state" / "cleanup-last-result").read_text().startswith("ok "))
 
 
 if __name__ == "__main__":
