@@ -1,11 +1,22 @@
-# GlitchTip (HOME-19). Copied to /opt/glitchtip by the Ansible role; secrets in
-# /etc/glitchtip/env (generated in the container, never in git).
-# GlitchTip 7 is one process: web, task worker and scheduler together.
+# GlitchTip on the platform box (CT 117). Copied to /opt/glitchtip by the
+# Ansible role; secrets in /etc/glitchtip/env (generated in the container,
+# never in git). GlitchTip 7 is one process: web, task worker and scheduler.
+#
+# Every container is labelled homelab.part=glitchtip: the panel's disk guard
+# and the CI clean-up never stop, kill or prune those.
+# Logs: the Docker daemon's default (syslog) driver, shipped by rsyslog.
+# Uploads go to OMV: GLITCHTIP_UPLOADS comes from /opt/glitchtip/.env,
+# written by the panel.
 name: glitchtip
+
+x-part: &part
+  labels:
+    homelab.part: glitchtip
 
 services:
   postgres:
-    image: postgres:17.12-alpine
+    <<: *part
+    image: postgres:17.12-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
     env_file: ${GLITCHTIP_ENV:-/etc/glitchtip/env}
     volumes:
       - ${GLITCHTIP_DATA:-/srv/glitchtip}/postgres:/var/lib/postgresql/data
@@ -18,12 +29,14 @@ services:
     mem_limit: 256m
 
   valkey:
-    image: valkey/valkey:8.0.14-alpine
+    <<: *part
+    image: valkey/valkey:8.0.14-alpine@sha256:2709923c2c861ce9a19198b55af0c702b57652484d33ffd3e51769d12b7090ef
     command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
     restart: unless-stopped
     mem_limit: 64m
 
   web:
+    <<: *part
     image: glitchtip/glitchtip:7.0.0@sha256:c245745b4179667da3aebd73fb8d4f1fd918f7d68ba07d1fd73ea688933b6e01
     env_file: ${GLITCHTIP_ENV:-/etc/glitchtip/env}
     depends_on:
@@ -34,6 +47,6 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ${GLITCHTIP_DATA:-/srv/glitchtip}/uploads:/code/uploads
+      - ${GLITCHTIP_UPLOADS:-/srv/glitchtip/uploads}:/code/uploads
     restart: unless-stopped
     mem_limit: 640m

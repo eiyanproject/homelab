@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Nightly CI clean-up (crond, time set in the panel). Never touches GlitchTip:
+#  - stopped containers, except those labelled homelab.part=glitchtip;
+#  - images created over CLEANUP_UNUSED_HOURS ago that no container uses,
+#    except those labelled homelab.keep=1 (the runner image). GlitchTip's images
+#    are always used by its containers, so they stay;
+#  - build cache above KEEP_CACHE_BYTES.
+#   /opt/platform/cleanup.sh
+set -euo pipefail
+
+ENV_FILE=${PLATFORM_CLEANUP_ENV:-/etc/platform/cleanup.env}
+CLEANUP_UNUSED_HOURS=72 KEEP_CACHE_BYTES=2147483648
+# shellcheck disable=SC1090
+[[ -f "$ENV_FILE" ]] && . "$ENV_FILE"
+
+before=$(df -Pk / | awk 'NR==2 {print $4}')
+docker container prune -f --filter 'label!=homelab.part=glitchtip' >/dev/null
+docker image prune -a -f --filter "until=${CLEANUP_UNUSED_HOURS}h" --filter 'label!=homelab.keep=1' >/dev/null
+docker builder prune -f --keep-storage "$KEEP_CACHE_BYTES" >/dev/null
+after=$(df -Pk / | awk 'NR==2 {print $4}')
+echo "cleanup ok: freed $(( (after - before) / 1024 )) MiB, $(( after / 1024 )) MiB free"

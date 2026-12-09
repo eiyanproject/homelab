@@ -1,0 +1,123 @@
+import io
+import tarfile
+import unittest
+
+from shellstub import ON_WINDOWS, Sandbox
+
+BACKUP = "services/platform/backup.sh"
+RESTORE = "services/platform/restore-test.sh"
+CLEANUP = "services/platform/cleanup.sh"
+
+AGE_STUB = r'''out=""
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; *) shift ;; esac; done
+cat > "$out"'''
+SQLITE_STUB = r'''dest=$(printf '%s' "$2" | sed "s/^\.backup '\(.*\)'$/\1/")
+echo PANELDB > "$dest"'''
+DOCKER_STUB = r'''case "$*" in
+  *pg_dump*) echo PGDUMP ;;
+esac'''
+
+
+def backup_sandbox(recipient="age1example", omv=True, kept=14):
+    sb = Sandbox()
+    sb.stub("age", AGE_STUB)
+    sb.stub("sqlite3", SQLITE_STUB)
+    sb.stub("docker", DOCKER_STUB)
+    sb.stub("curl")
+    omv_dir = sb.dir / "omv" / "backups"
+    if omv:
+        omv_dir.mkdir(parents=True)
+    env_file = sb.dir / "backup.env"
+    env_file.write_text(
+        f'AGE_RECIPIENT={recipient}\nBACKUP_DIR={omv_dir}\nBACKUPS_KEPT={kept}\n'
+        'VM_URLS="http://vm1:8428 http://vm2:8428"\n')
+    gt_env = sb.dir / "glitchtip.env"
+    gt_env.write_text("SECRET_KEY=x\n")
+    env = {
+        "PLATFORM_BACKUP_ENV": str(env_file),
+        "PLATFORM_STATE": str(sb.dir / "state"),
+        "PLATFORM_LOCAL": str(sb.dir / "local"),
+        "GLITCHTIP_ENV_FILE": str(gt_env),
+        "PANEL_DB": str(sb.dir / "panel.db"),
+        "COMPOSE": "docker compose -f compose.yaml",
+    }
+    return sb, env, omv_dir
+
+
+@unittest.skipIf(ON_WINDOWS, "runs bash with stub commands; CI runs it on Linux")
+class BackupTest(unittest.TestCase):
+    def test_backup_refuses_without_recipient(self):
+        sb, env, _ = backup_sandbox(recipient="")
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("set the age public key in the panel", r.stderr)
+        self.assertTrue((sb.dir / "state" / "backup-last-result").read_text().startswith("failed "))
+
+    def test_backup_writes_temp_then_renames(self):
+        sb, env, omv = backup_sandbox()
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        files = sorted(p.name for p in omv.iterdir())
+        self.assertEqual(len(files), 1, files)
+        self.assertRegex(files[0], r"^glitchtip-\d{8}T\d{6}Z\.tar\.age$")
+        # the stub age wrote the tar as-is: check what went in
+        with tarfile.open(fileobj=io.BytesIO((omv / files[0]).read_bytes())) as t:
+            names = sorted(n.lstrip("./") for n in t.getnames() if n not in (".", "./"))
+        self.assertEqual(names, ["glitchtip.dump", "glitchtip.env", "panel.db"])
+        self.assertEqual((sb.dir / "local" / "latest.dump").read_text(), "PGDUMP\n")
+        self.assertIn("backup ok: glitchtip-", r.stdout)
+        pushes = [c for c in sb.calls() if c.startswith("curl")]
+        self.assertEqual(len(pushes), 2)
+        self.assertIn("platform_backup_last_success_timestamp_seconds", pushes[0])
+        self.assertTrue((sb.dir / "state" / "backup-last-success").exists())
+
+    def test_backup_keeps_n(self):
+        sb, env, omv = backup_sandbox(kept=14)
+        for day in range(1, 17):
+            (omv / f"glitchtip-202611{day:02d}T023000Z.tar.age").write_text("old")
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        left = sorted(p.name for p in omv.iterdir())
+        self.assertEqual(len(left), 14)
+        self.assertNotIn("glitchtip-20261101T023000Z.tar.age", left)
+
+    def test_backup_omv_missing_keeps_local_and_fails(self):
+        sb, env, _ = backup_sandbox(omv=False)
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is the share mounted", r.stderr)
+        self.assertTrue((sb.dir / "local" / "latest.dump").exists())
+        self.assertFalse(any(c.startswith("curl") for c in sb.calls()))
+        self.assertFalse((sb.dir / "state" / "backup-last-success").exists())
+
+
+@unittest.skipIf(ON_WINDOWS, "runs bash with stub commands; CI runs it on Linux")
+class RestoreAndCleanupTest(unittest.TestCase):
+    # Review Focus 5: a restore test before any backup says so plainly.
+    def test_restore_test_without_dump(self):
+        sb = Sandbox()
+        sb.stub("docker")
+        r = sb.run(RESTORE, env={"PLATFORM_LOCAL": str(sb.dir / "local"), "PLATFORM_STATE": str(sb.dir / "state")})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no local backup yet", r.stderr)
+        self.assertFalse(any(c.startswith("docker") for c in sb.calls()))
+        self.assertTrue((sb.dir / "state" / "restore-test-last-result").read_text().startswith("failed "))
+
+    def test_cleanup_targets_ci_only(self):
+        sb = Sandbox()
+        sb.stub("docker")
+        env_file = sb.dir / "cleanup.env"
+        env_file.write_text("CLEANUP_UNUSED_HOURS=72\nKEEP_CACHE_BYTES=2147483648\n")
+        r = sb.run(CLEANUP, env={"PLATFORM_CLEANUP_ENV": str(env_file)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = sb.calls()
+        self.assertEqual(calls, [
+            "docker container prune -f --filter label!=homelab.part=glitchtip",
+            "docker image prune -a -f --filter until=72h --filter label!=homelab.keep=1",
+            "docker builder prune -f --keep-storage 2147483648",
+        ])
+        self.assertIn("cleanup ok", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
