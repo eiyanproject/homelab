@@ -1,6 +1,6 @@
 # Platform box: runner + GlitchTip in one container, with a control panel
 
-Date: 2026-12-09. Status: **draft, waiting for the owner's approval.**
+Date: 2026-12-09. Status: **approved by the owner 2026-12-09.**
 Replaces the two-container layout (CT 117 runner, CT 118 GlitchTip) that is on
 `main` but was never deployed. Closes the gaps in the requirements check
 (Requirements Checklist vault, `Systems/homelab.md`, 50 %), item by item; the
@@ -181,9 +181,10 @@ Nightly 02:30:
    VictoriaMetrics.
 
 If OMV is down: the backup keeps the local copy, reports failure, and the
-alert fires after 2 days. OMV (VM 101) is on eiyan2 too: the copy survives a
-full thin pool or a broken CT, not eiyan2 dying. **Owner to confirm** whether
-OMV's data disks are separate drives. Protection against the box deleting its
+alert fires after 2 days. OMV (VM 101) runs on eiyan2, but its data disks
+are **separate physical drives** (owner, 2026-12-09): the copy survives a full
+or broken thin pool and a broken CT. If eiyan2 itself dies the drives are
+intact but unreachable until OMV runs again. Protection against the box deleting its
 own backups (ransomware, a bad prune): OMV's own snapshots of the share, set
 up by the owner in OMV; the design doesn't depend on them.
 
