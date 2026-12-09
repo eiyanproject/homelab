@@ -2,12 +2,12 @@
 
 from typing import Any
 
+from psycopg import sql
+
 
 def count_rows(conn: Any, table: str) -> int:
-    """Rows in table. The name is checked, never interpolated from input."""
-    if not table.isidentifier():
-        raise ValueError("bad table name")
-    query = "SELECT count(*) FROM " + table  # nosemgrep: checked identifier above
+    """Rows in table. The name is quoted as an identifier, never pasted into the SQL."""
+    query = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
     with conn.cursor() as cur:
         cur.execute(query)
         row = cur.fetchone()
