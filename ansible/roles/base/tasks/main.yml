@@ -1,10 +1,11 @@
 ---
 # Python is what Ansible modules run with. A guest without it is reported in
 # check mode and gets it on a real run; nothing else is checked there first.
-# The connection can add its own text to stdout, so look for a marker word
-# rather than for empty output.
+# The pct connection runs raw commands as `pct exec <id> -- <command>`, unquoted,
+# so the host's shell would read any if/||; each one goes through sh -c. The
+# answer is a marker word, not empty output, in case anything else is printed.
 - name: Look for python3
-  ansible.builtin.raw: if command -v python3 >/dev/null; then echo HAS_PYTHON3; else echo NO_PYTHON3; fi
+  ansible.builtin.raw: sh -c 'if command -v python3 >/dev/null; then echo HAS_PYTHON3; else echo NO_PYTHON3; fi'
   register: base_python
   changed_when: false
   check_mode: false
@@ -20,9 +21,9 @@
 
 - name: Install python3
   ansible.builtin.raw: >-
-    if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3;
+    sh -c 'if command -v apt-get >/dev/null; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3;
     elif command -v apk >/dev/null; then apk add --no-cache python3;
-    else echo "no apt-get or apk" >&2; exit 1; fi
+    else echo "no apt-get or apk" >&2; exit 1; fi'
   when: "'HAS_PYTHON3' not in base_python.stdout"
   changed_when: true
 
