@@ -1,0 +1,8 @@
+{{define "content"}}
+<h2>Log in</h2>
+<form method="post" action="/login" class="card form">
+  <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+  <label>Code from your authenticator <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+  <button class="btn pri">Log in</button>
+</form>
+{{end}}

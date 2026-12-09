@@ -59,7 +59,9 @@ func Allow(c Caller, r Route) bool {
 	case LevelPublic:
 		return true
 	case LevelRead:
-		return c.Owner || c.has("read")
+		// A read route may also name an action, so a narrow key (the host
+		// timer's "runner_repos") reads that one route and nothing else.
+		return c.Owner || c.has("read") || (r.Action != "" && c.has(r.Action))
 	case LevelOperate:
 		return c.Owner || (r.Action != "" && c.has(r.Action))
 	case LevelChange, LevelKeys:

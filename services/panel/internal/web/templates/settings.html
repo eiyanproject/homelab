@@ -1,0 +1,38 @@
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{if not .Unlocked}}
+<form method="post" action="/stepup" class="card form">
+  <p class="sub">Changes need a fresh code. They stay unlocked for 5 minutes.</p>
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Code from your authenticator <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+  <button class="btn pri">Unlock changes</button>
+</form>
+{{end}}
+<form method="post" action="/settings" class="form">
+<input type="hidden" name="csrf" value="{{$csrf}}">
+<fieldset {{if not .Unlocked}}disabled{{end}}>
+<h2>Backups</h2>
+<div class="card form">
+  <label>Back up at (HH:MM) <input name="backup_time" value="{{.S.BackupTime}}" pattern="[0-2][0-9]:[0-5][0-9]"></label>
+  <label>Backups kept on OMV (1-60) <input name="backups_kept" type="number" min="1" max="60" value="{{.S.BackupsKept}}"></label>
+  <label>age public key (backups are refused until set) <input name="age_recipient" value="{{.S.AgeRecipient}}" placeholder="age1..." spellcheck="false"></label>
+  <label>Backup folder on OMV <input name="backup_dir" value="{{.S.BackupDir}}" spellcheck="false"></label>
+</div>
+<h2>GlitchTip</h2>
+<div class="card form">
+  <label>Days events are kept (1-90) <input name="event_days" type="number" min="1" max="90" value="{{.S.EventDays}}"></label>
+  <label>Uploads folder on OMV <input name="uploads_dir" value="{{.S.UploadsDir}}" spellcheck="false"></label>
+</div>
+<h2>Runner</h2>
+<div class="card form">
+  <label>Repos, one owner/name per line <textarea name="repos" rows="4" spellcheck="false">{{join .S.Repos "\n"}}</textarea></label>
+  <label>Job memory, MiB (512-2560) <input name="job_memory_mib" type="number" min="512" max="2560" value="{{.S.JobMemoryMiB}}"></label>
+  <label>Job CPUs (1-4) <input name="job_cpus" type="number" min="1" max="4" value="{{.S.JobCPUs}}"></label>
+  <label>Disk guard: pause CI under, GB <input name="guard_upper_gb" type="number" step="0.1" min="0.5" max="5" value="{{.S.GuardUpperGB}}"></label>
+  <label>Disk guard: kill CI under, GB <input name="guard_lower_gb" type="number" step="0.1" min="0.5" max="5" value="{{.S.GuardLowerGB}}"></label>
+  <label>Clean up at (HH:MM) <input name="cleanup_time" value="{{.S.CleanupTime}}" pattern="[0-2][0-9]:[0-5][0-9]"></label>
+  <label>Remove CI images unused for, days (1-30) <input name="cleanup_unused_days" type="number" min="1" max="30" value="{{.S.CleanupUnusedDays}}"></label>
+</div>
+<p><button class="btn pri">Save and apply</button></p>
+</fieldset>
+</form>
+{{end}}{{end}}

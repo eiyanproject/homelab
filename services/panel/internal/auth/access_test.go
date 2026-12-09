@@ -11,6 +11,7 @@ var testRoutes = []Route{
 	{"GET", "/healthz", LevelPublic, ""},
 	{"GET", "/static/*", LevelPublic, ""},
 	{"GET", "/api/v1/status", LevelRead, ""},
+	{"GET", "/api/v1/runner/repos", LevelRead, "runner_repos"},
 	{"POST", "/api/v1/actions/backup_now", LevelOperate, "backup_now"},
 	{"POST", "/api/v1/actions/restart/{part}", LevelOperate, "restart"},
 	{"PUT", "/api/v1/settings", LevelChange, ""},
@@ -87,6 +88,17 @@ func TestReadOnlyKeyCannotOperate(t *testing.T) {
 	k := &Caller{Key: "host-timer", Actions: []string{"read"}}
 	if got := serve(t, k, nil, "POST", "/api/v1/actions/backup_now"); got != 403 {
 		t.Fatalf("want 403, got %d", got)
+	}
+}
+
+// The host timer's key reads the repo list and nothing else.
+func TestNarrowReadKey(t *testing.T) {
+	k := &Caller{Key: "host-timer", Actions: []string{"runner_repos"}}
+	if got := serve(t, k, nil, "GET", "/api/v1/runner/repos"); got != 200 {
+		t.Fatalf("repos: want 200, got %d", got)
+	}
+	if got := serve(t, k, nil, "GET", "/api/v1/status"); got != 403 {
+		t.Fatalf("status: want 403, got %d", got)
 	}
 }
 

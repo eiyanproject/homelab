@@ -1,0 +1,38 @@
+{{define "content"}}{{with .Data}}
+<h2>Parts</h2>
+<div class="card">
+  <div class="row"><span class="dot {{if .Monitor.DockerUp}}running{{else}}failed{{end}}"></span><span class="grow">Docker</span><span class="sub">{{if .Monitor.DockerUp}}up{{else}}down{{end}}</span></div>
+  <div class="row"><span class="dot {{if .Monitor.GlitchtipUp}}running{{else}}failed{{end}}"></span><span class="grow">GlitchTip</span><span class="sub">{{if .Monitor.GlitchtipUp}}up{{else}}down{{end}}</span></div>
+  <div class="row"><span class="dot {{if eq (print .Monitor.Runner) "running"}}running{{else if eq (print .Monitor.Runner) "paused"}}unknown{{else}}failed{{end}}"></span>
+    <span class="grow"><span class="name">Runners</span><span class="sub">{{join .Repos ", "}}</span></span>
+    <span class="sub">{{.Monitor.Runner}}{{if .Guard.Paused}} (disk guard){{end}}</span></div>
+  <div class="row"><span class="dot {{if and .OMV.Present .OMV.Writable}}running{{else}}unknown{{end}}"></span>
+    <span class="grow">OMV share</span>
+    <span class="sub">{{if and .OMV.Present .OMV.Writable}}{{gib .OMV.FreeBytes}} free{{else}}{{.OMV.Err}}{{end}}</span></div>
+  <div class="row"><span class="grow">CI jobs since start</span><span class="sub">{{index .Monitor.Jobs "success"}} passed · {{index .Monitor.Jobs "failure"}} failed</span></div>
+</div>
+
+<h2>Disk and memory</h2>
+<div class="card">
+  <div class="row"><span class="dot {{if eq .Guard.Level "ok"}}running{{else if eq .Guard.Level "upper"}}unknown{{else}}failed{{end}}"></span>
+    <span class="grow">Free on this box</span><span class="sub">{{gib .Guard.FreeBytes}}</span></div>
+  <div class="row"><span class="grow">Disk guard</span><span class="sub">{{.Guard.Level}} · tripped {{.Guard.Trips}}×{{if .Guard.ReadErr}} · can't read free space{{end}}</span></div>
+  {{if .Monitor.MemTotal}}<div class="row"><span class="grow">Memory available</span><span class="sub">{{gib .Monitor.MemAvail}} of {{gib .Monitor.MemTotal}}</span></div>{{end}}
+</div>
+
+<h2>Backups</h2>
+<div class="card">
+  <div class="row"><span class="grow">Last backup on OMV</span><span class="sub">{{if .LastBackup}}{{ago .LastBackup}}{{else}}never{{end}}</span></div>
+  {{with .Backup}}<div class="row"><span class="dot {{if .OK}}running{{else}}failed{{end}}"></span><span class="grow"><span class="name">Last backup run</span><span class="sub">{{.Message}}</span></span><span class="sub">{{ago .At}}</span></div>{{end}}
+  {{with .RestoreTest}}<div class="row"><span class="dot {{if .OK}}running{{else}}failed{{end}}"></span><span class="grow"><span class="name">Restore test</span><span class="sub">{{.Message}}</span></span><span class="sub">{{ago .At}}</span></div>{{end}}
+  {{with .Cleanup}}<div class="row"><span class="dot {{if .OK}}running{{else}}failed{{end}}"></span><span class="grow"><span class="name">Clean-up</span><span class="sub">{{.Message}}</span></span><span class="sub">{{ago .At}}</span></div>{{end}}
+  {{range $name, $since := .Running}}<div class="row"><span class="dot running pulse"></span><span class="grow">{{label $name}}: running</span><span class="sub">{{ago $since}}</span></div>{{end}}
+</div>
+{{end}}
+<h2>Actions</h2>
+<div class="actions">
+  {{$csrf := .CSRF}}
+  {{range .Data.Actions}}<form method="post" action="/actions/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn">{{label .}}</button></form>{{end}}
+  {{range .Data.Parts}}<form method="post" action="/actions/restart/{{.}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="btn bad">Restart {{.}}</button></form>{{end}}
+</div>
+{{end}}

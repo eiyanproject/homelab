@@ -91,5 +91,5 @@ jobs:
     uses: ./.github/workflows/go.yml
     with:
       working-directory: services/panel
-      coverage-min: 0
+      coverage-min: 67
       runs-on: ${{ vars.RUNS_ON || '["ubuntu-latest"]' }}

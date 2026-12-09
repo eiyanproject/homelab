@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{{.Title}} · platform</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>platform</h1>
+  {{if .Version}}<span class="tag">{{.Version}}</span>{{end}}
+  {{if .CSRF}}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small">Log out</button></form>{{end}}
+</header>
+<main>
+  {{if .Flash}}<p class="flash">{{.Flash}}</p>{{end}}
+  {{if .Error}}<p class="flash bad">{{.Error}}</p>{{end}}
+  {{template "content" .}}
+</main>
+{{if .Tab}}
+<nav class="tabs">
+  <a href="/" {{if eq .Tab "status"}}class="on"{{end}}><span class="i">◉</span>Status</a>
+  <a href="/settings" {{if eq .Tab "settings"}}class="on"{{end}}><span class="i">⚙</span>Settings</a>
+</nav>
+{{end}}
+</div>
+</body>
+</html>
