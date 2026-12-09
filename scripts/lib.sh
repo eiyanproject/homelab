@@ -3,6 +3,10 @@
 
 HOMELAB_SECRETS=${HOMELAB_SECRETS:-/etc/homelab/secrets.env}
 
+# Ansible refuses to run without a UTF-8 locale, and a root shell on the
+# Proxmox host often has none. C.UTF-8 is always there on Debian.
+export LC_ALL=C.UTF-8 LANG=C.UTF-8
+
 say()  { printf '\n\033[36m==>\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
