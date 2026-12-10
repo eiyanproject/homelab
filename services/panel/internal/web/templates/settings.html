@@ -44,12 +44,12 @@
   <label>Back up at (HH:MM) <input name="backup_time" value="{{.S.BackupTime}}" pattern="[0-2][0-9]:[0-5][0-9]"></label>
   <label>Backups kept on OMV (1-60) <input name="backups_kept" type="number" min="1" max="60" value="{{.S.BackupsKept}}"></label>
   <label>age public key (backups are refused until set) <input name="age_recipient" value="{{.S.AgeRecipient}}" placeholder="age1..." spellcheck="false"></label>
-  <label>Backup folder on OMV <input name="backup_dir" value="{{.S.BackupDir}}" spellcheck="false"></label>
+  <label>Backup folder on the share{{if .Share.Address}} ({{.Share.Address}}/…){{end}} <input name="backup_dir" value="{{onShare .S.BackupDir}}" placeholder="server/backups" spellcheck="false"></label>
 </div>
 <h2>GlitchTip</h2>
 <div class="card form">
   <label>Days events are kept (1-90) <input name="event_days" type="number" min="1" max="90" value="{{.S.EventDays}}"></label>
-  <label>Uploads folder on OMV <input name="uploads_dir" value="{{.S.UploadsDir}}" spellcheck="false"></label>
+  <label>Uploads folder on the share{{if .Share.Address}} ({{.Share.Address}}/…){{end}} <input name="uploads_dir" value="{{onShare .S.UploadsDir}}" placeholder="server/glitchtip/uploads" spellcheck="false"></label>
 </div>
 <h2>Runner</h2>
 <div class="card form">

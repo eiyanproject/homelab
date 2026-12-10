@@ -72,12 +72,50 @@ func intRange(field string, v, lo, hi int) error {
 	return nil
 }
 
+// ShareDir turns a folder as the owner sees it on the share into the path in
+// the box. With the share //nas/HDD3 mounted at /mnt/omv, these are all
+// /mnt/omv/server/backups: "server/backups", "/server/backups",
+// "/HDD3/server/backups", `\\nas\HDD3\server\backups` and
+// "/mnt/omv/server/backups". sharePath is the address after the host
+// ("HDD3", or "HDD3/sub" when a subfolder is mounted).
+func ShareDir(in, sharePath string) string {
+	p := strings.TrimSpace(strings.ReplaceAll(in, `\`, "/"))
+	if p == "" {
+		return ""
+	}
+	if strings.HasPrefix(p, "//") { // the whole \\host\share\... address: drop the host
+		p = strings.TrimPrefix(p, "//")
+		if i := strings.Index(p, "/"); i >= 0 {
+			p = p[i:]
+		} else {
+			p = ""
+		}
+	}
+	if p == OMVRoot || strings.HasPrefix(p, OMVRoot+"/") {
+		return path.Clean(p)
+	}
+	p = strings.TrimLeft(p, "/")
+	if sp := strings.Trim(sharePath, "/"); sp != "" {
+		if strings.EqualFold(p, sp) {
+			p = ""
+		} else if len(p) > len(sp) && strings.EqualFold(p[:len(sp)+1], sp+"/") {
+			p = p[len(sp)+1:]
+		}
+	}
+	return path.Join(OMVRoot, p)
+}
+
+// OnShare is the other way: the path in the box as a folder on the share.
+func OnShare(dir string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(path.Clean(dir), OMVRoot), "/")
+}
+
 func omvDir(field, dir string) error {
 	if strings.Contains(dir, "..") {
 		return &FieldError{field, "must not contain .."}
 	}
 	if !strings.HasPrefix(path.Clean(dir), OMVRoot+"/") {
-		return &FieldError{field, "must be a folder under " + OMVRoot}
+		return &FieldError{field, "must be a folder on the share, e.g. server/backups (not the share itself)"}
 	}
 	return nil
 }

@@ -37,9 +37,10 @@ func ago(t time.Time) string {
 }
 
 var funcs = template.FuncMap{
-	"gib":  gib,
-	"ago":  ago,
-	"join": strings.Join,
+	"gib":     gib,
+	"ago":     ago,
+	"join":    strings.Join,
+	"onShare": settings.OnShare,
 	"label": func(a string) string {
 		return map[string]string{
 			"backup_now": "Back up now", "restore_test": "Test restore", "cleanup_now": "Clean up now",
@@ -296,6 +297,7 @@ func (s *Server) saveSettingsForm(w http.ResponseWriter, r *http.Request, c auth
 		return
 	}
 	next, err := formSettings(r, cur)
+	s.shareDirs(&next)
 	if err == nil {
 		err = s.d.Ops.ApplySettings(r.Context(), next, c.Name(), clientIP(r))
 	}

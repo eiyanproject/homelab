@@ -160,3 +160,20 @@ func TestStatusShowsTheThreeStates(t *testing.T) {
 		t.Fatal("offline")
 	}
 }
+
+func TestBackupFolderAsTheShareShowsIt(t *testing.T) {
+	r, _ := shareRig(t)
+	ss := r.owner(true)
+	r.do(req{method: "PUT", path: "/api/v1/share", body: `{"address":"\\\\192.168.0.100\\HDD3","username":"eiyan"}`, sess: ss, csrf: true})
+	w := r.do(req{method: "PUT", path: "/api/v1/settings", body: `{"backup_dir":"/HDD3/server/backups"}`, sess: ss, csrf: true})
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if cur, _ := r.st.Settings(); cur.BackupDir != "/mnt/omv/server/backups" {
+		t.Fatalf("stored %q", cur.BackupDir)
+	}
+	page := r.do(req{method: "GET", path: "/settings", sess: ss}).Body.String()
+	if !strings.Contains(page, `value="server/backups"`) || !strings.Contains(page, "//192.168.0.100/HDD3/…") {
+		t.Fatal("page does not show the folder on the share")
+	}
+}

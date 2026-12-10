@@ -124,6 +124,11 @@ unmounts. **Save share**, then **Mount** (Settings or Status). The panel runs
 that is removed right after; then it makes `backups/` and
 `glitchtip/uploads/` and restarts GlitchTip so it writes to the share.
 
+The backup and uploads folders (Settings → Backups, GlitchTip) are folders
+on that share, typed the way the NAS shows them: `server/backups`,
+`/HDD3/server/backups` and `\\192.168.0.100\HDD3\server\backups` all mean
+the same folder. The first backup makes the folder if it isn't there.
+
 Three states, on Status and Settings: **not connected yet**, **connected**,
 **offline** (with the mount error and when). It tries once when the panel
 starts (if auto-mount is on) and when you press Mount / Reconnect. Nothing

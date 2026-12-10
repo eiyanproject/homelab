@@ -107,3 +107,27 @@ func TestMergeDoesNotShareRepos(t *testing.T) {
 		t.Fatal("merge shares the repos slice with cur")
 	}
 }
+
+func TestShareDirTakesTheFolderAsTheShareShowsIt(t *testing.T) {
+	for in, want := range map[string]string{
+		"server/backups":                      "/mnt/omv/server/backups",
+		"/server/backups/":                    "/mnt/omv/server/backups",
+		"/HDD3/server/backups":                "/mnt/omv/server/backups",
+		"hdd3/server/backups":                 "/mnt/omv/server/backups",
+		`\\192.168.0.100\HDD3\server\backups`: "/mnt/omv/server/backups",
+		`HDD3\server\backups`:                 "/mnt/omv/server/backups",
+		"/mnt/omv/server/backups":             "/mnt/omv/server/backups",
+		"HDD3server/x":                        "/mnt/omv/HDD3server/x",
+		"":                                    "",
+	} {
+		if got := ShareDir(in, "HDD3"); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	if got := ShareDir("../etc", "HDD3"); got != "/mnt/etc" {
+		t.Errorf("..: %q", got) // and Validate refuses it
+	}
+	if OnShare("/mnt/omv/server/backups") != "server/backups" {
+		t.Error("OnShare")
+	}
+}

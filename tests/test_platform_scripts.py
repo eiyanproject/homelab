@@ -83,11 +83,18 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(len(left), 14)
         self.assertNotIn("glitchtip-20261101T023000Z.tar.age", left)
 
-    def test_backup_omv_missing_keeps_local_and_fails(self):
+    def test_backup_makes_the_folder_the_owner_picked(self):
+        sb, env, omv = backup_sandbox(omv=False)
+        r = sb.run(BACKUP, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(any(p.name.endswith(".tar.age") for p in omv.iterdir()))
+
+    def test_backup_folder_that_cannot_be_made_keeps_local_and_fails(self):
         sb, env, _ = backup_sandbox(omv=False)
+        (sb.dir / "omv").write_text("a file where the folder should be")
         r = sb.run(BACKUP, env=env)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("is the share mounted", r.stderr)
+        self.assertIn("can't be made or written", r.stderr)
         self.assertTrue((sb.dir / "local" / "latest.dump").exists())
         self.assertFalse(any(c.startswith("curl") for c in sb.calls()))
         self.assertFalse((sb.dir / "state" / "backup-last-success").exists())

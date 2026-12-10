@@ -47,8 +47,10 @@ chmod 600 "$LOCAL/latest.dump"
 # own small disk, so the share must be an actual mount point.
 awk -v m="$OMV_ROOT" '$5 == m { found = 1 } END { exit !found }' /proc/self/mountinfo ||
   fail "the OMV share is not mounted at $OMV_ROOT - mount it in the panel, Settings -> Storage (local dump kept)"
+# The folder the owner picked in Settings: made on the share the first time.
+mkdir -p "$BACKUP_DIR" 2>/dev/null || true
 [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] ||
-  fail "OMV folder $BACKUP_DIR is missing or not writable - is the share mounted? (local dump kept)"
+  fail "OMV folder $BACKUP_DIR can't be made or written - does the share's user have write access? (local dump kept)"
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT

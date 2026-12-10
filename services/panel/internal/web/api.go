@@ -149,6 +149,7 @@ func (s *Server) apiPutSettings(w http.ResponseWriter, r *http.Request, c auth.C
 		applyErr(w, r, err)
 		return
 	}
+	s.shareDirs(&next)
 	if err := s.d.Ops.ApplySettings(r.Context(), next, c.Name(), clientIP(r)); err != nil {
 		applyErr(w, r, err)
 		return

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eiyanproject/homelab/services/panel/internal/auth"
+	"github.com/eiyanproject/homelab/services/panel/internal/settings"
 	"github.com/eiyanproject/homelab/services/panel/internal/share"
 )
 
@@ -213,4 +214,17 @@ func (s *Server) apiTestShare(w http.ResponseWriter, r *http.Request, _ auth.Cal
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
+}
+
+// shareDirs reads the backup and uploads folders as folders on the share
+// (settings.ShareDir), so the owner can type them the way the NAS shows them.
+func (s *Server) shareDirs(n *settings.Settings) {
+	sp := ""
+	if c, err := s.d.Store.Share(); err == nil {
+		if a := strings.TrimPrefix(c.Address, "//"); strings.Contains(a, "/") {
+			sp = a[strings.Index(a, "/")+1:]
+		}
+	}
+	n.BackupDir = settings.ShareDir(n.BackupDir, sp)
+	n.UploadsDir = settings.ShareDir(n.UploadsDir, sp)
 }
