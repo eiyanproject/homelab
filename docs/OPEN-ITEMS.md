@@ -6,8 +6,8 @@ the same items per ticket; tick them off here and there together.
 ## To deploy the platform box (docs/PLATFORM.md)
 
 - [x] Proxmox storage for the OMV share (added by the owner, CIFS).
-- [ ] Bind it into CT 117, by hand (docs/PLATFORM.md, "Bind the OMV share
-      by hand") or with `platform-mount.sh --storage <ID> --yes`.
+- [ ] Bind it into CT 117: run `update-lxc.sh --yes` (it asks which storage
+      once, fixes the CIFS owner, binds and restarts the CT).
 - [ ] `age-keygen`: private key into the password manager, public key kept
       for the panel.
 - [x] GitHub fine-grained token (Administration: read and write on the

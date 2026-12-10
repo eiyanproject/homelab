@@ -30,6 +30,7 @@ that adds, moves or removes one.
 | GlitchTip DSNs | Per-project ingest keys the apps' Sentry SDKs send with | GlitchTip → project → Settings → Client Keys; each app keeps its own in its own `.env` (`SENTRY_DSN`) |
 | ntfy token for GlitchTip alerts | Lets GlitchTip's alert webhook publish to the phone topic | In the webhook URL stored in GlitchTip → project → Alerts (see docs/PLATFORM.md) |
 | GlitchTip admin login | The owner's GlitchTip account | The owner's password manager |
+| `OMV_STORAGE` | Not secret: the Proxmox storage ID of the OMV share, which `scripts/bind-share.sh` binds into each box that needs it | `/etc/homelab/secrets.env` on the Proxmox host; set the first time a bind script asks (or by `--storage`) |
 | `PLATFORM_READ_KEY` | The panel's `host-timer` API key: reads `/api/v1/runner/repos` and nothing else; `runner-token.sh` uses it | `/etc/homelab/secrets.env` on the Proxmox host; only its sha256 is in the panel's database |
 | Command Center's panel key | API key `command-center`: read + back up, restore test, clean up, pause/resume runners; no settings | Command Center's own `.env` (when its side is built); only its sha256 is in the panel's database |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |

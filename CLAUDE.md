@@ -33,6 +33,12 @@ has the shape; docs/ has the runbooks.
   runner dials out to GitHub; nothing reaches in.
 - RAM is the limit (eiyan 7.4 GiB, eiyan2 15.5 GiB). Re-read free memory from
   VictoriaMetrics (192.168.0.200:8428) before sizing a guest.
+- **Shared storage goes through `scripts/bind-share.sh`**, called by the
+  system's own create-lxc.sh and update-lxc.sh on every run (a short wrapper
+  like `platform-mount.sh` names the CT, folder and mount path). It picks the
+  OMV storage (`OMV_STORAGE`, asked once), makes uid 100000 able to write
+  (chown on NFS, mount options on CIFS), binds and restarts. Never a manual
+  step, never OpenTofu (bind mounts need root@pam, not a token).
 - Every new service: an install/update path (Ansible role), `/metrics`
   registered with homelab-monitoring on both nodes, logs shipped by rsyslog
   (Docker log driver `journald` on Debian, `syslog` on Alpine/OpenRC), backups

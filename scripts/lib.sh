@@ -130,3 +130,13 @@ run_on() {
   local node=$1; shift
   if [[ "$node" == "$(hostname)" ]]; then "$@"; else ssh -o BatchMode=yes "root@$node" "$(printf '%q ' "$@")"; fi
 }
+
+# wait_for WHAT SECONDS CMD...: retry CMD every 5 s until it succeeds.
+wait_for() {
+  local what=$1 secs=$2 i; shift 2
+  for ((i = 0; i < secs; i += 5)); do
+    "$@" >/dev/null 2>&1 && return 0
+    sleep "${HOMELAB_WAIT_STEP:-5}"
+  done
+  die "gave up waiting for $what after $secs s - run this script again once it is up"
+}

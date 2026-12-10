@@ -118,13 +118,6 @@ class CreateTest(unittest.TestCase):
         self.assertEqual(steps(sb), ['tofu.sh --target module.guest["platform"]'])
         self.assertIn("50 GB free", r.stdout)
 
-    def test_refuses_an_inactive_omv_storage(self):
-        sb, env, _ = sandbox(omv=False)
-        r = sb.run(CREATE, "--omv-storage", "omv-homelab", "--yes", env=env)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("omv-homelab is not active", r.stderr)
-        self.assertEqual(steps(sb), [])
-
     def test_omv_storage_binds_the_share(self):
         sb, env, _ = sandbox(owner=True)
         r = sb.run(CREATE, "--omv-storage", "omv-homelab", "--yes", env=env)
@@ -146,9 +139,9 @@ class CreateTest(unittest.TestCase):
         sb, env, st = sandbox(owner=True)
         r = sb.run(CREATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("later", r.stdout)
         self.assertEqual(steps(sb), [
             'tofu.sh --target module.guest["platform"] --yes',
+            "platform-mount.sh --yes",
             "ansible.sh platform --yes",
             "runner-token.sh --install-timer --yes",
         ])
@@ -163,7 +156,8 @@ class CreateTest(unittest.TestCase):
         sb, env, _ = sandbox(ct=True, mounted=True, installed=True, owner=True, read_key=True, timer=True)
         r = sb.run(CREATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ["ansible.sh platform --yes"])
+        # the share is checked again every run; the bind script finds nothing to do
+        self.assertEqual(steps(sb), ["platform-mount.sh --yes", "ansible.sh platform --yes"])
         self.assertFalse(any("addkey" in c or "adduser" in c for c in sb.calls()))
 
     def test_login_without_a_terminal_stops_with_a_reason(self):
@@ -211,14 +205,14 @@ class UpdateTest(unittest.TestCase):
         sb, env, _ = sandbox(ct=True)
         r = sb.run(UPDATE, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ["ansible.sh platform"])
+        self.assertEqual(steps(sb), ["platform-mount.sh ", "ansible.sh platform"])
         self.assertIn("abc1234", r.stdout)
 
     def test_update_applies_and_waits_for_ready(self):
         sb, env, _ = sandbox(ct=True)
         r = sb.run(UPDATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ["ansible.sh platform --yes"])
+        self.assertEqual(steps(sb), ["platform-mount.sh --yes", "ansible.sh platform --yes"])
         self.assertIn("is up", r.stdout)
 
     def test_update_not_ready_points_at_rollback(self):

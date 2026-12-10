@@ -49,15 +49,8 @@ touches GlitchTip's containers. A free-space reading that fails counts as low.
 Hand steps first (once):
 
 1. **OMV share** (can wait until after the install). A Proxmox storage on all
-   nodes, NFS or CIFS (Datacenter → Storage → Add). uid 100000 is root inside
-   the unprivileged CT, so that uid must be able to write:
-   - NFS: export with `rw,all_squash,anonuid=100000,anongid=100000`, or
-     without `all_squash` `platform-mount.sh` chowns the folders to 100000.
-   - CIFS can't change owners; the storage's mount options fix one owner for
-     every file. `platform-mount.sh` checks uid 100000 can write and, if not,
-     prints the option to add (`pvesm set <ID> --options
-     uid=100000,gid=100000,file_mode=0770,dir_mode=0770`); it never changes
-     the storage itself.
+   nodes, NFS or CIFS (Datacenter → Storage → Add). The scripts bind it into
+   the box themselves; see [the OMV share](#the-omv-share).
 2. **age key pair** (on any machine with `age`): `age-keygen -o platform-backup.key`.
    The private key file goes into the password manager and nowhere else; the
    public key (`age1...`, printed by `age-keygen`) goes into the panel later.
@@ -77,8 +70,8 @@ bash create-lxc.sh --yes    # do the missing steps
 ```
 
 Later runs use the checkout's copy: `/home/scripts/homelab/scripts/create-lxc.sh --yes`.
-`--omv-storage <ID>` binds the OMV share in the same run; without it, step 4
-waits for `platform-mount.sh`.
+`--omv-storage <ID>` names the OMV share's storage; without it the script
+asks once and remembers (see [the OMV share](#the-omv-share)).
 
 It runs the host scripts in order, skipping each step that is already done,
 so after a failure it is run again and carries on where it stopped:
@@ -89,7 +82,7 @@ so after a failure it is run again and carries on where it stopped:
 | 1 host tools | `setup-host.sh --yes` (OpenTofu, Ansible, Proxmox token, Alpine template) |
 | 2 GitHub token | asks for it without echo, saves `GH_RUNNER_PAT` in `/etc/homelab/secrets.env` |
 | 3 the CT | `tofu.sh --target 'module.guest["platform"]' --yes` (only this guest; checks the space on eiyan2 first) |
-| 4 OMV share | only with `--omv-storage <ID>`: `platform-mount.sh --storage <ID> --yes` (binds `<ID>/platform` at `/mnt/omv`, reboots the CT). Otherwise later: [by hand](#bind-the-omv-share-by-hand) or with the same script |
+| 4 OMV share | `platform-mount.sh --yes` on every run (`bind-share.sh`): binds `<ID>/platform` at `/mnt/omv`, fixing a CIFS owner first, and restarts the CT when the bind is new. No NFS/CIFS storage yet: skipped, the next run binds it |
 | 5 install | `ansible.sh platform --yes` (snapshot first; Docker, GlitchTip, runner image, panel), then waits for `/readyz`. The role adds a boot service, `cgroup-delegate`, that hands the cgroup v2 controllers down inside the LXC; without it Docker can't set memory limits (`memory.max: no such file`) |
 | 6 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
 | 7 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it |
@@ -102,59 +95,45 @@ point. A plain folder there is the box's own disk, so the Status page shows
 "not mounted" and backups are refused (the local dump is kept) until the
 share is bound.
 
-### Bind the OMV share by hand
+### The OMV share
 
-On **eiyan2** (the node CT 117 is on), as root. Proxmox already mounts the
-storage on every node at `/mnt/pve/<ID>`; replace `<ID>` with its storage ID
-(`pvesm status` lists it). `scripts/platform-mount.sh --storage <ID> --yes`
-does the same steps, if you'd rather.
-
-**1. The box's folders on the share.** GlitchTip's uploads folder must exist
-before GlitchTip starts, or Docker makes an empty one on the CT's own disk.
+`create-lxc.sh` and `update-lxc.sh` bind it on every run, through
+`scripts/platform-mount.sh` → `scripts/bind-share.sh` (the same script every
+system uses for its share). Run on its own it shows its plan first, like the
+others:
 
 ```bash
-mkdir -p /mnt/pve/<ID>/platform/backups /mnt/pve/<ID>/platform/glitchtip/uploads
+scripts/platform-mount.sh          # plan
+scripts/platform-mount.sh --yes
 ```
 
-**2. Let the CT write there.** The CT is unprivileged: its root is uid
-100000 on the host, so it can't write to folders owned by the host's root.
+What it does, on the node it runs on (Proxmox mounts the storage on every
+node at `/mnt/pve/<ID>`):
 
-- **CIFS:** ownership is fixed when the share is mounted, and `chown` does
-  nothing. Give the storage mount options, then let Proxmox mount it again
-  (it does within a minute). This changes the owner for everything else that
-  uses this storage too; the host's root can still write.
+1. **Which storage.** `--storage <ID>`, else `OMV_STORAGE` in
+   `/etc/homelab/secrets.env`, else it lists the active NFS and CIFS storages
+   and asks once. The answer is saved as `OMV_STORAGE`. No such storage at
+   all: it says so and changes nothing, so the install carries on.
+2. **Write access for the CT's root**, uid 100000 on the host (the CT is
+   unprivileged).
+   - **CIFS:** owners are set when the share is mounted, so `chown` does
+     nothing. If uid 100000 can't write, it adds
+     `uid=100000,gid=100000,file_mode=0770,dir_mode=0770` to the storage's
+     options (keeping its others; this changes the owner for everything that
+     uses the storage, and the host's root can still write) and has Proxmox
+     mount it again on every node. If it still can't write, the OMV user in
+     the storage's credentials lacks write access to the share.
+   - **NFS:** `chown -R 100000:100000` on the folder (or export it from OMV
+     with `all_squash,anonuid=100000,anongid=100000`).
+3. **Folders:** `<ID>/platform/backups` and `<ID>/platform/glitchtip/uploads`
+   (the uploads folder must exist before GlitchTip starts).
+4. **Bind:** `pct set 117 -mp0 /mnt/pve/<ID>/platform,mp=/mnt/omv`, then a
+   CT restart when the bind (or the CIFS mount) is new, and a write test from
+   inside.
 
-  ```bash
-  pvesm set <ID> --options uid=100000,gid=100000,file_mode=0770,dir_mode=0770
-  umount /mnt/pve/<ID>     # on every node that has it mounted
-  ```
-
-  The OMV user in the storage's credentials needs write access to the share
-  as well.
-- **NFS:** export it from OMV with `all_squash,anonuid=100000,anongid=100000`,
-  or hand the folder over: `chown -R 100000:100000 /mnt/pve/<ID>/platform`.
-
-Check it, as the CT's root would write (prints `writable`):
-
-```bash
-setpriv --reuid=100000 --regid=100000 --clear-groups \
-  sh -c 'touch /mnt/pve/<ID>/platform/backups/.probe && rm /mnt/pve/<ID>/platform/backups/.probe && echo writable'
-```
-
-**3. Bind it into the CT and restart it.**
-
-```bash
-pct set 117 -mp0 /mnt/pve/<ID>/platform,mp=/mnt/omv
-pct reboot 117
-```
-
-**4. Check from inside** (prints the mount line, then `writable`):
-
-```bash
-pct exec 117 -- sh -c 'grep " /mnt/omv " /proc/self/mountinfo && touch /mnt/omv/backups/.probe && rm /mnt/omv/backups/.probe && echo writable'
-```
-
-The panel's Status page then shows the share as mounted.
+Bind mounts can only be set by root@pam itself, not by an API token, which
+is why OpenTofu doesn't do this. The panel's Status page shows the share as
+mounted once it is bound.
 
 Open `http://192.168.0.117:8080`, log in, **Settings → Unlock changes**, put
 the `age1...` public key in, check the repo list, save. Backups are refused

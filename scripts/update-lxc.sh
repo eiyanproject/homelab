@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Updates the platform box (CT 117) to this repo's main:
 #   1. pulls this checkout and re-runs the new copy
-#   2. snapshots the CT (the newest 3 are kept) and prints the rollback command
-#   3. runs the Ansible role: it changes only what differs, rebuilds the panel
+#   2. binds the OMV share if it is not bound yet (scripts/platform-mount.sh)
+#   3. snapshots the CT (the newest 3 are kept) and prints the rollback command
+#   4. runs the Ansible role: it changes only what differs, rebuilds the panel
 #      only when its code changed, and never writes a setting the panel owns
-#   4. waits for the panel's /readyz; if it does not come back, says so and
+#   5. waits for the panel's /readyz; if it does not come back, says so and
 #      points at the snapshot
 #
 # RUN THIS ON THE PROXMOX HOST, as root, from the checkout create-lxc.sh made:
@@ -65,6 +66,8 @@ main() {
         while read -r line; do echo "                $line"; done <<<"$new"
       fi
     fi
+    say "the OMV share:"
+    "$steps/platform-mount.sh"
     say "what the role would change (check mode, from the checkout as it is now):"
     "$steps/ansible.sh" "$GUEST"
     echo
@@ -72,6 +75,8 @@ main() {
     return 0
   fi
 
+  say "the OMV share"
+  "$steps/platform-mount.sh" --yes
   say "update"
   "$steps/ansible.sh" "$GUEST" --yes
 

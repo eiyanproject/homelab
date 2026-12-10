@@ -19,10 +19,10 @@
 # terminal, without echo.
 #
 # Options:
-#   --omv-storage ID   also bind this Proxmox storage (the OMV share, NFS or
-#                      CIFS) into the CT at /mnt/omv. Without it the box runs
-#                      and backups wait; bind it later with
-#                      scripts/platform-mount.sh --storage ID --yes
+#   --omv-storage ID   the Proxmox storage that is the OMV share (NFS or CIFS).
+#                      Without it: OMV_STORAGE from /etc/homelab/secrets.env, or
+#                      it asks once and saves it there. No such storage yet:
+#                      the box runs, backups wait, and the next run binds it
 #   --yes              apply; without it you get the plan and nothing changes
 #
 # Steps:
@@ -30,7 +30,7 @@
 #   1 host tools        scripts/setup-host.sh (OpenTofu, Ansible, Proxmox token)
 #   2 GitHub token      GH_RUNNER_PAT in /etc/homelab/secrets.env
 #   3 the CT            scripts/tofu.sh, this guest only
-#   4 OMV share         scripts/platform-mount.sh (only with --omv-storage)
+#   4 OMV share         scripts/platform-mount.sh (scripts/bind-share.sh), on every run
 #   5 install           scripts/ansible.sh platform (a snapshot first)
 #   6 panel login       platform-panel adduser (prints the TOTP key once)
 #   7 host-timer key    platform-panel addkey, saved as PLATFORM_READ_KEY
@@ -66,7 +66,7 @@ main() {
     case "$1" in
       --yes) confirm=yes; shift ;;
       --omv-storage) omv_storage=$2; shift 2 ;;
-      -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
@@ -74,14 +74,15 @@ main() {
   [[ $confirm == yes ]] && self_pull "$root" "$0" "${args[@]}"
   export HOMELAB_NO_PULL=1   # pulled once above; the steps don't pull again
   load_secrets
+  local mount_args=()
+  [[ -z "$omv_storage" ]] || mount_args=(--storage "$omv_storage")
 
   # ---- what is there (read-only) ----
-  local push=no tools=no omv=no pat=no node mounted=no installed=no owner=no readkey=no timer=no
+  local push=no tools=no pat=no node mounted=no installed=no owner=no readkey=no timer=no
   if command -v tofu >/dev/null && [[ -x "$OPT/venv/bin/ansible-playbook" ]] &&
      has_secret PVE_API_TOKEN && has_secret TOFU_STATE_PASSPHRASE &&
      grep -qs '^alpine_template' "$root/tofu/site.auto.tfvars"; then tools=yes; fi
   can_push "$root" && push=yes
-  [[ -n "$omv_storage" ]] && storage_active "$omv_storage" && omv=yes
   has_secret GH_RUNNER_PAT && pat=yes
   node=$(ct_node "$CTID")
   if [[ -n "$node" ]]; then
@@ -105,9 +106,8 @@ main() {
   row "2 GitHub token GH_RUNNER_PAT" "$pat" "asks for it"
   if [[ -n "$node" ]]; then row "3 CT $CTID" yes ""
   else row "3 CT $CTID" no "tofu.sh, this guest only (${free_gb:-?} GB free on $ROOTFS on $NEW_NODE, needs $NEED_GB)"; fi
-  if [[ $mounted == yes ]]; then row "4 OMV share bound at /mnt/omv" yes ""
-  elif [[ -n "$omv_storage" ]]; then row "4 OMV share bound at /mnt/omv" no "platform-mount.sh --storage $omv_storage (reboots the CT)"
-  else printf '  %-38s later  platform-mount.sh --storage <ID> --yes; backups wait until then\n' "4 OMV share bound at /mnt/omv"; fi
+  if [[ $mounted == yes ]]; then row "4 OMV share bound at /mnt/omv" yes "(checked again on every run)"
+  else row "4 OMV share bound at /mnt/omv" no "platform-mount.sh: ${omv_storage:-${OMV_STORAGE:-asks which storage once}}, restarts the CT"; fi
   row "5 installed" "$installed" "ansible.sh platform --yes (runs every time: snapshot, then only what changed)"
   row "6 panel login" "$owner" "asks for a password, prints the TOTP key"
   row "7 host-timer key PLATFORM_READ_KEY" "$readkey" "platform-panel addkey, saved without showing it"
@@ -120,14 +120,14 @@ main() {
     elif [[ -z "$node" ]]; then
       say "OpenTofu would do this (only CT $CTID):"
       "$steps/tofu.sh" --target "module.guest[\"$GUEST\"]"
+    else
+      say "the OMV share:"
+      "$steps/platform-mount.sh" "${mount_args[@]}"
     fi
     echo
     echo "plan only - nothing changed. Run again with --yes."
     return 0
   fi
-
-  [[ -z "$omv_storage" || $omv == yes ]] ||
-    die "storage $omv_storage is not active in Proxmox (pvesm status) - check the name, or leave --omv-storage out and bind it later"
 
   if [[ $push == no ]]; then
     say "0/8 push access"
@@ -157,11 +157,8 @@ main() {
     [[ -n "$node" ]] || die "OpenTofu finished but CT $CTID is not in the cluster"
   fi
 
-  if [[ $mounted == no && -n "$omv_storage" ]]; then
-    say "4/8 OMV share"
-    "$steps/platform-mount.sh" --storage "$omv_storage" --yes
-    wait_for "CT $CTID to start again" 120 run_on "$node" pct exec "$CTID" -- true
-  fi
+  say "4/8 OMV share"
+  "$steps/platform-mount.sh" "${mount_args[@]}" --yes
 
   say "5/8 install"
   "$steps/ansible.sh" "$GUEST" --yes
@@ -202,7 +199,7 @@ main() {
   cat <<NEXT
 
   Still by hand (docs/PLATFORM.md):
-    - The OMV share, if not bound yet: scripts/platform-mount.sh --storage <ID> --yes
+    - No OMV share yet? Add it in Proxmox (NFS or CIFS) and run this again.
     - Panel -> Settings -> Unlock changes: paste the age public key (age1...).
       Backups are refused until it is set. Then Status -> Back up now.
     - GlitchTip's first account:
@@ -257,16 +254,6 @@ owners() {
   local n
   n=$(run_on "$1" pct exec "$CTID" -- sqlite3 "$DB" "SELECT count(*) FROM owner;" 2>/dev/null || true)
   [[ "$n" =~ ^[0-9]+$ ]] && echo "$n" || echo 0
-}
-
-# wait_for WHAT SECONDS CMD...: retry CMD every 5 s until it succeeds.
-wait_for() {
-  local what=$1 secs=$2 i; shift 2
-  for ((i = 0; i < secs; i += 5)); do
-    "$@" >/dev/null 2>&1 && return 0
-    sleep "${HOMELAB_WAIT_STEP:-5}"
-  done
-  die "gave up waiting for $what after $secs s - run this script again once it is up"
 }
 
 main "$@"
