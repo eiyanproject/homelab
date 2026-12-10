@@ -1,9 +1,10 @@
 # The GitHub Actions runner image for the self-hosted runner LXC (HOME-12).
 # One container per job: the runner registers --ephemeral, takes one job, and
 # the container is removed (docker run --rm); systemd starts a fresh one.
-# The newest Debian stable; Ansible builds with --pull, so each update gets
-# its current patches.
-FROM debian:stable-slim
+# The newest Ubuntu LTS, like GitHub's own runners: setup-python and friends
+# only ship ready-made builds for Ubuntu. Ansible builds with --pull, so each
+# update gets its current patches.
+FROM ubuntu:latest
 
 # The nightly CI clean-up never removes an image labelled homelab.keep=1.
 LABEL homelab.keep="1"
@@ -15,14 +16,25 @@ ARG RUNNER_SHA256
 ENV DEBIAN_FRONTEND=noninteractive \
     RUNNER_ALLOW_RUNASROOT=0
 
-# Docker CLI only (the daemon is the LXC's, through the mounted socket), and
-# what setup-* actions and builds commonly need.
+# Docker CLI only (the daemon is the LXC's, through the mounted socket), from
+# Docker's own repository (Ubuntu has no CLI-only package); its signing key is
+# checked against Docker's published fingerprint. Plus what setup-* actions
+# and builds commonly need.
 RUN test -n "$RUNNER_VERSION" && test -n "$RUNNER_SHA256" \
  && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg \
+ && install -m 0755 -d /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+ && gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc \
+      | grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:' \
+ && . /etc/os-release \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" \
+      > /etc/apt/sources.list.d/docker.list \
+ && apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
-      ca-certificates curl git jq unzip zip xz-utils sudo \
+      git jq unzip zip xz-utils sudo \
       build-essential pkg-config libssl-dev \
-      docker-cli docker-buildx docker-compose \
+      docker-ce-cli docker-buildx-plugin docker-compose-plugin \
       python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 

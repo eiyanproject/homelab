@@ -37,7 +37,7 @@
           | selectattr('name', 'equalto', 'actions-runner-linux-x64-' ~ (platform_runner_release.json.tag_name | regex_replace('^v', '')) ~ '.tar.gz')
           | first).digest | regex_replace('^sha256:', '') }}
 
-- name: Runner image (newest runner and Debian; layers reused when nothing changed)
+- name: Runner image (newest runner and Ubuntu; layers reused when nothing changed)
   community.docker.docker_image_build:
     name: "{{ platform_runner_image.split(':')[0] }}"
     tag: latest

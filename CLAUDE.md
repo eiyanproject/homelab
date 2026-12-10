@@ -26,7 +26,7 @@ has the shape; docs/ has the runbooks.
   the same change.
 - **Always the latest version, never a pin** (the owner's rule, for
   everything): images by their latest/stable tag (or a floating major or
-  branch tag such as `debian:stable-slim`), OpenTofu and the provider with no
+  branch tag such as `ubuntu:latest`), OpenTofu and the provider with no
   version constraint and no lock file, collections and pip/npm tools
   unversioned. Downloads come from the official publisher and are checked
   against the publisher's own SHA-256 where it gives one. Two exceptions:
