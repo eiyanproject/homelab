@@ -171,6 +171,12 @@ main() {
   else
     ensure_features "$node"
   fi
+  # Again on every run, so a run that stopped half-way is finished.
+  ensure_firewall "$node"
+  if ! run_on "$node" pct status "$CTID" | grep -q running; then
+    run_on "$node" pct start "$CTID"
+  fi
+  wait_network "$node"
 
   say "4/7 install"
   "$steps/ansible.sh" "$GUEST" --yes
@@ -238,13 +244,34 @@ make_ct() {
     --net0 "name=eth0,bridge=vmbr0,firewall=1,ip=$IP/${prefix:-24},gw=$gateway" \
     --onboot 1 --tags "ci;monitoring;host-script" \
     --description "The platform box. Made by scripts/create-lxc.sh (eiyanproject/homelab), not OpenTofu."
-  # Inbound: only GlitchTip and the panel, from the LAN.
-  local fw="/nodes/$NEW_NODE/lxc/$CTID/firewall"
-  pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport 8080 --source 192.168.0.0/24 --comment "platform panel" --enable 1
-  pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport 8000 --source 192.168.0.0/24 --comment "GlitchTip" --enable 1
-  pvesh set "$fw/options" --enable 1 --policy_in DROP --policy_out ACCEPT
   run_on "$NEW_NODE" pct start "$CTID"
-  wait_for "CT $CTID's network" 60 run_on "$NEW_NODE" pct exec "$CTID" -- ping -c1 -W2 "$gateway"
+}
+
+# ensure_firewall NODE: inbound only GlitchTip and the panel, from the LAN;
+# rules that are already there are not added twice.
+ensure_firewall() {
+  local fw="/nodes/$1/lxc/$CTID/firewall" have port comment
+  have=$(pvesh get "$fw/rules" --output-format json 2>/dev/null |
+    python3 -c 'import json, sys; print(" ".join(str(r.get("dport", "")) for r in json.load(sys.stdin)))' || true)
+  for rule in "8080:platform panel" "8000:GlitchTip"; do
+    port=${rule%%:*} comment=${rule#*:}
+    [[ " $have " == *" $port "* ]] ||
+      pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport "$port" --source 192.168.0.0/24 --comment "$comment" --enable 1
+  done
+  pvesh set "$fw/options" --enable 1 --policy_in DROP --policy_out ACCEPT
+}
+
+# wait_network NODE: the CT can reach the Alpine mirror (what the install
+# needs). If not, show its address, route and DNS, so the cause is in view.
+wait_network() {
+  local i
+  for ((i = 0; i < 90; i += 5)); do
+    run_on "$1" pct exec "$CTID" -- wget -q -T 5 -O /dev/null http://dl-cdn.alpinelinux.org/alpine/ >/dev/null 2>&1 && return 0
+    sleep "${HOMELAB_WAIT_STEP:-5}"
+  done
+  echo "  CT $CTID can't reach dl-cdn.alpinelinux.org. What it has:"
+  run_on "$1" pct exec "$CTID" -- sh -c 'ip -4 addr show eth0; ip -4 route; cat /etc/resolv.conf; ping -c1 -W2 192.168.0.1' 2>&1 | sed 's/^/    /' || true
+  die "CT $CTID has no network - run this script again once it has"
 }
 
 # ensure_features NODE: nesting and mount=cifs, set again if someone dropped them.

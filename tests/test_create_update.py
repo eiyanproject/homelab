@@ -18,7 +18,7 @@ def sandbox(push=True, tools=True, pat=True, ct=False, unpriv=False, installed=F
     sb = Sandbox()
     st = sb.dir / "state"
     st.mkdir()
-    for name, on in (("ct", ct), ("unpriv", unpriv), ("installed", installed),
+    for name, on in (("ct", ct), ("fw", ct), ("unpriv", unpriv), ("installed", installed),
                      ("owner", owner), ("key", read_key), ("timer", timer), ("ready", ready)):
         if on:
             (st / name).touch()
@@ -48,10 +48,14 @@ case "$2" in
   /nodes/eiyan2/lxc/117/config)
     if [ -e "{st}/unpriv" ]; then echo '{{"unprivileged": 1, "features": "nesting=1"}}'; else echo '{{"features": "{features}"}}'; fi ;;
   /nodes/eiyan2/storage/local-lvm/status) echo '{{"avail": 53687091200}}' ;;
+  /nodes/eiyan2/lxc/117/firewall/rules)
+    if [ -e "{st}/fw" ]; then echo '[{{"dport": "8080"}}, {{"dport": "8000"}}]'; else echo '[]'; fi ;;
 esac""")
     sb.stub("pct", f"""
 case "$*" in
   "create 117 "*) touch "{st}/ct" ;;
+  "status 117") if [ -e "{st}/ct" ]; then echo "status: running"; fi ;;
+  *"wget -q"*) [ ! -e "{st}/nonet" ] ;;
   "destroy 117"*) rm -f "{st}/ct" "{st}/unpriv" "{st}/installed" "{st}/owner" "{st}/key" ;;
   *"test -x"*) [ -e "{st}/installed" ] ;;
   *"SELECT count(*) FROM api_keys"*) if [ -e "{st}/key" ]; then echo 1; else echo 0; fi ;;
@@ -141,7 +145,7 @@ class CreateTest(unittest.TestCase):
                      "--rootfs local-lvm:12", "ip=192.168.0.117/24,gw=192.168.0.1", "--onboot 1"):
             self.assertIn(part, create)
         self.assertIn("pvesh set /nodes/eiyan2/lxc/117/firewall/options --enable 1 --policy_in DROP", "\n".join(calls))
-        self.assertEqual(sum("firewall/rules" in c for c in calls), 2)
+        self.assertEqual(sum("firewall/rules --type in" in c for c in calls), 2)
         self.assertIn(f"PLATFORM_READ_KEY={KEY}", (sb.dir / "secrets.env").read_text())
         self.assertNotIn(KEY, r.stdout + r.stderr)
         delete = next(i for i, c in enumerate(calls) if "DELETE FROM api_keys" in c)
@@ -162,6 +166,22 @@ class CreateTest(unittest.TestCase):
         r = sb.run(CREATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(any("platform-panel addkey" in c for c in sb.calls()))
+
+    def test_no_network_shows_what_the_ct_has(self):
+        sb, env, st = sandbox(owner=True)
+        (st / "nonet").touch()
+        r = sb.run(CREATE, "--yes", env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("can't reach dl-cdn.alpinelinux.org", r.stdout)
+        self.assertIn("has no network", r.stderr)
+        self.assertEqual(steps(sb), [])
+
+    def test_rerun_after_a_half_made_ct_adds_the_firewall(self):
+        sb, env, st = sandbox(ct=True, owner=True)
+        (st / "fw").unlink()
+        r = sb.run(CREATE, "--yes", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sum("firewall/rules --type in" in c for c in sb.calls()), 2)
 
     def test_dropped_features_are_set_again(self):
         sb, env, _ = sandbox(ct=True, installed=True, owner=True, read_key=True, timer=True, features="nesting=1")
