@@ -28,11 +28,13 @@ has the shape; docs/ has the runbooks.
   everything): images by their latest/stable tag (or a floating major or
   branch tag such as `debian:stable-slim`), OpenTofu and the provider with no
   version constraint and no lock file, collections and pip/npm tools
-  unversioned, Actions by the publisher's major tag (`@v7`). Downloads come
-  from the official publisher and are checked against the publisher's own
-  SHA-256 where it gives one. The one exception: Postgres stays on its major
-  (`postgres:17-alpine`), because a new major cannot open the old data until
-  it is migrated.
+  unversioned. Downloads come from the official publisher and are checked
+  against the publisher's own SHA-256 where it gives one. Two exceptions:
+  GitHub Actions are pinned by full commit SHA of their newest release, tag in
+  a comment (a moved tag runs inside CI with its secrets; Semgrep blocks
+  tags) - bump them to the newest release when touching a workflow; and
+  Postgres stays on its major (`postgres:17-alpine`), because a new major
+  cannot open the old data until it is migrated.
 - **Nothing opens a port to the internet.** Public hostnames go Cloudflare
   Access -> tunnel -> OCI Caddy, with Access over the whole hostname. The
   runner dials out to GitHub; nothing reaches in.
