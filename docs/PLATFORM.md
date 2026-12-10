@@ -48,39 +48,49 @@ touches GlitchTip's containers. A free-space reading that fails counts as low.
 
 Hand steps first (once):
 
-1. **OMV share.** On OMV: an NFS share (e.g. `homelab`) exported to eiyan and
-   eiyan2 with `rw,all_squash,anonuid=100000,anongid=100000` (uid 100000 is
-   root inside the unprivileged CT, so the box can write). Without
-   `all_squash`, `platform-mount.sh` chowns the folders to 100000 instead.
-2. **Proxmox storage.** Datacenter → Storage → Add → NFS, ID `omv-homelab`,
-   the OMV share, all nodes.
-3. **age key pair** (on any machine with `age`): `age-keygen -o platform-backup.key`.
+1. **OMV share** (can wait until after the install). A Proxmox storage on all
+   nodes, NFS or CIFS (Datacenter → Storage → Add). uid 100000 is root inside
+   the unprivileged CT, so that uid must be able to write:
+   - NFS: export with `rw,all_squash,anonuid=100000,anongid=100000`, or
+     without `all_squash` `platform-mount.sh` chowns the folders to 100000.
+   - CIFS can't change owners; the storage's mount options fix one owner for
+     every file. `platform-mount.sh` checks uid 100000 can write and, if not,
+     prints the option to add (`pvesm set <ID> --options
+     uid=100000,gid=100000,file_mode=0770,dir_mode=0770`); it never changes
+     the storage itself.
+2. **age key pair** (on any machine with `age`): `age-keygen -o platform-backup.key`.
    The private key file goes into the password manager and nowhere else; the
    public key (`age1...`, printed by `age-keygen`) goes into the panel later.
-4. **GitHub token** for runner registration: GitHub → Settings → Developer
+3. **GitHub token** for runner registration: GitHub → Settings → Developer
    settings → Fine-grained tokens. Owner eiyanproject; only the repos the
    runner serves; permission **Administration: Read and write**, nothing
    else. `create-lxc.sh` asks for it.
-5. **The checkout** on the host, `/home/scripts/homelab` (the repo is
-   private: deploy key, [SETUP.md](SETUP.md) section 1).
-
-Then one command on the host, from the checkout:
+Then, on the node the box goes on (eiyan2), as root. The repo is public, so
+the script comes down on its own and makes the checkout in
+`/home/scripts/homelab` itself:
 
 ```bash
-scripts/create-lxc.sh          # what is done, what it would do; changes nothing
-scripts/create-lxc.sh --yes    # do the missing steps
+mkdir -p /home/scripts/homelab && cd /home/scripts/homelab
+curl -fsSLO https://raw.githubusercontent.com/eiyanproject/homelab/main/scripts/create-lxc.sh
+bash create-lxc.sh          # what is done, what it would do; changes nothing
+bash create-lxc.sh --yes    # do the missing steps
 ```
+
+Later runs use the checkout's copy: `/home/scripts/homelab/scripts/create-lxc.sh --yes`.
+`--omv-storage <ID>` binds the OMV share in the same run; without it, step 4
+waits for `platform-mount.sh`.
 
 It runs the host scripts in order, skipping each step that is already done,
 so after a failure it is run again and carries on where it stopped:
 
 | Step | What runs |
 |---|---|
+| 0 push access | only if the checkout can't push yet: makes `/root/.ssh/homelab_deploy`, shows its public half to add in GitHub (Deploy keys, write access), waits for Enter. OpenTofu pushes its encrypted state |
 | 1 host tools | `setup-host.sh --yes` (OpenTofu, Ansible, Proxmox token, Alpine template) |
 | 2 GitHub token | asks for it without echo, saves `GH_RUNNER_PAT` in `/etc/homelab/secrets.env` |
 | 3 the CT | `tofu.sh --target 'module.guest["platform"]' --yes` (only this guest; checks the space on eiyan2 first) |
-| 4 OMV share | `platform-mount.sh --yes` (binds `omv-homelab/platform` at `/mnt/omv`, reboots the CT) |
-| 5 install | `ansible.sh platform --yes` (snapshot first; Docker, GlitchTip, runner image, panel), then waits for `/readyz` |
+| 4 OMV share | only with `--omv-storage <ID>`: `platform-mount.sh --storage <ID> --yes` (binds `<ID>/platform` at `/mnt/omv`, reboots the CT). Otherwise later, by hand, the same command |
+| 5 install | `ansible.sh platform --yes` (snapshot first; Docker, GlitchTip, runner image, panel), then waits for `/readyz`. The role adds a boot service, `cgroup-delegate`, that hands the cgroup v2 controllers down inside the LXC; without it Docker can't set memory limits (`memory.max: no such file`) |
 | 6 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
 | 7 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it |
 | 8 runner tokens | `runner-token.sh --install-timer --yes` |

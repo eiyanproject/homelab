@@ -12,7 +12,7 @@ that adds, moves or removes one.
 | `192.168.0.1` | LAN gateway for new guests | `tofu/site.auto.tfvars` (`gateway`) |
 | `192.168.0.117:8080` | CT 117 `platform`: the control panel (pages, JSON API `/api/v1/`, `/healthz`, `/readyz`, `/metrics`), LAN only. The runner on the same CT dials out to GitHub; no port | `tofu/guests.tf`, `ansible/roles/platform` |
 | `192.168.0.117:8000` | CT 117 `platform`: GlitchTip web UI, Sentry ingest and `/metrics`, LAN only | `tofu/guests.tf`, `services/glitchtip/compose.yaml` |
-| `omv-homelab` (Proxmox storage) | OMV's NFS share; its `platform/` folder is bound into CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Proxmox Datacenter -> Storage; `scripts/platform-mount.sh` |
+| OMV share (Proxmox storage, ID of the owner's choosing, NFS or CIFS) | OMV's share; its `platform/` folder is bound into CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Proxmox Datacenter -> Storage; `scripts/platform-mount.sh` |
 | `192.168.0.199` | CT 199 `tofu-throwaway`, exists only while testing the LXC module (eiyan) | `tofu/guests.tf` (`-var throwaway=true`) |
 | `192.168.0.201`, `192.168.0.200` | mon-eiyan / mon-eiyan2: VictoriaLogs syslog `:29514` (each node's guests ship to their own node) and VictoriaMetrics `:8428` (the platform backup's freshness is pushed to both) | `scripts/gen-inventory.py`, `ansible/roles/platform` (`ops.DefaultPaths` in the panel) |
 | `https://api.github.com/repos/<repo>/actions/runners/registration-token` | Mints runner registration tokens | `scripts/runner-token.sh` |
@@ -25,7 +25,7 @@ that adds, moves or removes one.
 | `TOFU_STATE_PASSPHRASE` | Encrypts the OpenTofu state committed in `tofu/state/` | `/etc/homelab/secrets.env` on that host, plus the owner's password manager (copy it there by hand) |
 | `GH_RUNNER_PAT` | Fine-grained GitHub token, **Administration: read and write** on the repos the runner serves (the panel's repo list), only to mint runner registration tokens | `/etc/homelab/secrets.env` on the Proxmox host; never enters the runner |
 | Runner registration tokens | Short-lived (1 hour) tokens that register one ephemeral runner | CT 117 `/etc/gh-runner/tokens/<owner>__<repo>`, refreshed every 30 min by the host's `homelab-runner-token.timer` |
-| Host deploy key | Lets the Proxmox host's checkout pull this private repo and push the encrypted state | `/root/.ssh/homelab_deploy` on the host; public half in GitHub → this repo → Settings → Deploy keys (write access) |
+| Host deploy key | Lets the Proxmox host's checkout push the encrypted OpenTofu state (fetching is over public https); made by `create-lxc.sh` step 0 | `/root/.ssh/homelab_deploy` on the host; public half in GitHub → this repo → Settings → Deploy keys (write access) |
 | GlitchTip `SECRET_KEY`, `POSTGRES_PASSWORD` | GlitchTip's Django secret and its database password | CT 117 `/etc/glitchtip/env` (mode 600), generated there by the Ansible role, never leaves the container |
 | GlitchTip DSNs | Per-project ingest keys the apps' Sentry SDKs send with | GlitchTip → project → Settings → Client Keys; each app keeps its own in its own `.env` (`SENTRY_DSN`) |
 | ntfy token for GlitchTip alerts | Lets GlitchTip's alert webhook publish to the phone topic | In the webhook URL stored in GlitchTip → project → Alerts (see docs/PLATFORM.md) |

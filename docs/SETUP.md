@@ -5,8 +5,11 @@ choice). Every script prints its plan and changes nothing until `--yes`.
 
 ## 1. The checkout (once)
 
-The repo is private, so the host needs a deploy key. It also pushes the
-encrypted OpenTofu state back, so the key needs **write** access.
+The repo is public: fetching needs nothing. `create-lxc.sh` downloaded with
+curl makes the checkout itself (docs/PLATFORM.md), and sets up the deploy key
+below when the checkout can't push. By hand, for the other scripts:
+OpenTofu pushes the encrypted state back, so the host needs a deploy key with
+**write** access, used for pushing only.
 
 ```bash
 ssh-keygen -t ed25519 -N '' -C "homelab@$(hostname)" -f /root/.ssh/homelab_deploy
@@ -23,9 +26,11 @@ Host github-homelab
   User git
   IdentityFile /root/.ssh/homelab_deploy
   IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
 EOF
-mkdir -p /home/scripts && git clone github-homelab:eiyanproject/homelab.git /home/scripts/homelab
+mkdir -p /home/scripts && git clone https://github.com/eiyanproject/homelab.git /home/scripts/homelab
 cd /home/scripts/homelab
+git remote set-url --push origin github-homelab:eiyanproject/homelab.git
 ```
 
 ## 2. Tools, Proxmox token, passphrase
@@ -79,7 +84,7 @@ guest at a time with `--limit <name>` if you prefer.
 
 ## 7. The platform box (runner, GlitchTip, panel)
 
-See [PLATFORM.md](PLATFORM.md): the OMV share and the hand steps first, then
-`scripts/create-lxc.sh --yes`, which runs `tofu.sh`, `platform-mount.sh` and
-`ansible.sh platform` for this guest and sets up its login and keys. Updates:
-`scripts/update-lxc.sh --yes`.
+See [PLATFORM.md](PLATFORM.md): the hand steps, then `create-lxc.sh --yes`
+(downloadable with curl), which runs `tofu.sh` and `ansible.sh platform` for
+this guest and sets up its login and keys; the OMV share after, with
+`platform-mount.sh --storage <ID> --yes`. Updates: `scripts/update-lxc.sh --yes`.

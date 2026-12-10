@@ -5,16 +5,16 @@ the same items per ticket; tick them off here and there together.
 
 ## To deploy the platform box (docs/PLATFORM.md)
 
-- [ ] OMV: NFS share exported to eiyan and eiyan2
-      (`rw,all_squash,anonuid=100000,anongid=100000`).
-- [ ] Proxmox: Datacenter -> Storage -> Add -> NFS, ID `omv-homelab`.
+- [x] Proxmox storage for the OMV share (added by the owner, CIFS).
+- [ ] Bind it: `platform-mount.sh --storage <ID> --yes` (prints the CIFS
+      mount option to add if uid 100000 can't write).
 - [ ] `age-keygen`: private key into the password manager, public key kept
       for the panel.
-- [ ] GitHub fine-grained token (Administration: read and write on the
+- [x] GitHub fine-grained token (Administration: read and write on the
       runner's repos); `create-lxc.sh` asks for it.
-- [ ] The checkout on the host with its deploy key (docs/SETUP.md section 1).
-- [ ] On the host: `scripts/create-lxc.sh --yes` (CT, OMV bind, install,
-      panel login with its TOTP key, the host-timer key, the token timer).
+- [x] Repo public; `create-lxc.sh` by curl made the checkout and deploy key.
+- [x] On the host: `create-lxc.sh --yes` (CT, install, panel login with its
+      TOTP key, the host-timer key, the token timer) - 2026-12-10.
 - [ ] Panel -> Settings: the `age1...` public key, the repo list.
 - [ ] GlitchTip superuser (`manage.py createsuperuser`), organization,
       projects, DSNs into each app's `.env`.
