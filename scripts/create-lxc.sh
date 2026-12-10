@@ -52,6 +52,11 @@ NEED_GB=12
 HOMELAB_REPO=${HOMELAB_REPO:-https://github.com/eiyanproject/homelab.git}
 HOMELAB_DIR=${HOMELAB_DIR:-/home/scripts/homelab}
 PANEL=${PLATFORM_PANEL_URL:-http://192.168.0.117:8080}
+PVE_DIR=${HOMELAB_PVE_DIR:-/etc/pve}   # tests point this elsewhere
+# What CT 117's root may not do. LXC's Alpine and Proxmox's privileged configs
+# also drop mknod and audit_write, which Docker gives every container, so no
+# container starts ("unable to apply caps"). This keeps the rest dropped.
+CAP_DROP="ipc_owner mac_admin mac_override sys_module sys_nice sys_pacct sys_rawio sys_resource sys_time sys_tty_config syslog wake_alarm"
 DB=/var/lib/platform/panel.db
 OPT=${HOMELAB_OPT:-/opt/homelab}
 
@@ -173,9 +178,16 @@ main() {
   fi
   # Again on every run, so a run that stopped half-way is finished.
   ensure_firewall "$node"
-  if ! grep -q running <<<"$(run_on "$node" pct status "$CTID")"; then
-    run_on "$node" pct start "$CTID"
-  fi
+  local running=no
+  grep -q running <<<"$(run_on "$node" pct status "$CTID")" && running=yes
+  local caps=0
+  ensure_caps "$node" || caps=$?
+  case $caps in
+    0) [[ $running == no ]] || { echo "  capabilities changed - restarting CT $CTID"; run_on "$node" pct reboot "$CTID"; } ;;
+    3) ;;
+    *) die "could not set the capabilities in $PVE_DIR/nodes/$node/lxc/$CTID.conf" ;;
+  esac
+  [[ $running == yes ]] || run_on "$node" pct start "$CTID"
   wait_network "$node"
 
   say "4/7 install"
@@ -244,7 +256,6 @@ make_ct() {
     --net0 "name=eth0,bridge=vmbr0,firewall=1,ip=$IP/${prefix:-24},gw=$gateway" \
     --onboot 1 --tags "ci;monitoring;host-script" \
     --description "The platform box. Made by scripts/create-lxc.sh (eiyanproject/homelab), not OpenTofu."
-  run_on "$NEW_NODE" pct start "$CTID"
 }
 
 # ensure_firewall NODE: inbound only GlitchTip and the panel, from the LAN;
@@ -272,6 +283,27 @@ wait_network() {
   echo "  CT $CTID can't reach dl-cdn.alpinelinux.org. What it has:"
   run_on "$1" pct exec "$CTID" -- sh -c 'ip -4 addr show eth0; ip -4 route; cat /etc/resolv.conf; ping -c1 -W2 192.168.0.1' 2>&1 | sed 's/^/    /' || true
   die "CT $CTID has no network - run this script again once it has"
+}
+
+# ensure_caps NODE: CT 117's config drops exactly CAP_DROP (an empty
+# lxc.cap.drop first clears what the included configs drop). Returns 0 when
+# it changed the config, 3 when it was already so.
+ensure_caps() {
+  python3 - "$PVE_DIR/nodes/$1/lxc/$CTID.conf" "$CAP_DROP" <<'PY'
+import sys
+path, drop = sys.argv[1], sys.argv[2]
+lines = open(path).read().splitlines()
+cut = next((i for i, l in enumerate(lines) if l.startswith("[")), len(lines))
+main, rest = lines[:cut], lines[cut:]
+want = ["lxc.cap.drop:", "lxc.cap.drop: " + drop]
+if [l for l in main if l.startswith("lxc.cap.drop")] == want:
+    sys.exit(3)
+main = [l for l in main if not l.startswith("lxc.cap.drop")]
+while main and main[-1] == "":
+    main.pop()
+out = main + want + ([""] if rest else []) + rest
+open(path, "w").write("\n".join(out) + "\n")
+PY
 }
 
 # ensure_features NODE: nesting and mount=cifs, set again if someone dropped them.

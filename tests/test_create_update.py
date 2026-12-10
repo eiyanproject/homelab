@@ -83,7 +83,10 @@ esac""")
     sec = sb.dir / "secrets.env"
     sec.write_text("".join(f"{k}={v}\n" for k, v in vals.items()))
     os.chmod(sec, 0o600)
-    env = {"HOMELAB_STEPS": str(steps), "HOMELAB_OPT": str(opt), "HOMELAB_SECRETS": str(sec),
+    pve = sb.dir / "pve" / "nodes" / "eiyan2" / "lxc"
+    pve.mkdir(parents=True)
+    (pve / "117.conf").write_text("arch: amd64\nfeatures: nesting=1,mount=cifs\nparent: snap\n\n[snap]\narch: amd64\n")
+    env = {"HOMELAB_PVE_DIR": str(sb.dir / "pve"), "HOMELAB_STEPS": str(steps), "HOMELAB_OPT": str(opt), "HOMELAB_SECRETS": str(sec),
            "HOMELAB_WAIT_STEP": "0", "HOME": str(sb.dir / "home")}
     return sb, env, st
 
@@ -182,6 +185,22 @@ class CreateTest(unittest.TestCase):
         r = sb.run(CREATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sum("firewall/rules --type in" in c for c in sb.calls()), 2)
+
+    def test_caps_let_docker_start_and_restart_once(self):
+        sb, env, _ = sandbox(ct=True, installed=True, owner=True, read_key=True, timer=True)
+        conf = sb.dir / "pve" / "nodes" / "eiyan2" / "lxc" / "117.conf"
+        r = sb.run(CREATE, "--yes", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        main, snap = conf.read_text().split("[snap]")
+        self.assertIn("lxc.cap.drop:\nlxc.cap.drop: ipc_owner mac_admin", main)
+        for kept in ("mknod", "audit_write"):
+            self.assertNotIn(kept, main)
+        self.assertIn("sys_module", main)
+        self.assertNotIn("lxc.cap", snap)
+        self.assertIn("pct reboot 117", sb.calls())
+        again = sb.run(CREATE, "--yes", env=env)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(sb.calls().count("pct reboot 117"), 1)
 
     def test_dropped_features_are_set_again(self):
         sb, env, _ = sandbox(ct=True, installed=True, owner=True, read_key=True, timer=True, features="nesting=1")

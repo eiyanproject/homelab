@@ -97,6 +97,15 @@ the Ansible inventory still has it, and `import-guests.sh` leaves it alone.
 Everything inside the CT runs in Docker, so a CI job still has Docker's
 walls around it; the CT is privileged only towards the node.
 
+**Capabilities.** LXC's Alpine config and Proxmox's privileged config drop
+`mknod` and `audit_write` from the CT's root, and Docker gives every
+container both, so no container would start ("unable to apply caps").
+`create-lxc.sh` writes `lxc.cap.drop:` (clear) and then
+`lxc.cap.drop: ipc_owner mac_admin mac_override sys_module sys_nice sys_pacct sys_rawio sys_resource sys_time sys_tty_config syslog wake_alarm`
+into `/etc/pve/nodes/eiyan2/lxc/117.conf` on every run (restarting the CT
+when that changes): those two come back, everything else stays dropped and
+AppArmor stays on.
+
 ### The OMV share
 
 Set in the panel, not on the host: **Settings → Unlock changes → Storage**,
