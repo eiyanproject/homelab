@@ -64,6 +64,7 @@ type Status struct {
 	Monitor     MonitorState         `json:"parts"`
 	Guard       guard.State          `json:"disk_guard"`
 	OMV         system.MountState    `json:"omv"`
+	Share       SharePublic          `json:"share"`
 	Repos       []string             `json:"repos"`
 	LastBackup  *time.Time           `json:"last_backup_success,omitempty"`
 	Backup      *Result              `json:"backup_last_result,omitempty"`
@@ -81,6 +82,9 @@ func (s *Server) status(ctx context.Context) Status {
 	}
 	if t, ok := s.lastSuccess(); ok {
 		st.LastBackup = &t
+	}
+	if p, err := s.sharePublic(); err == nil {
+		st.Share = p
 	}
 	return st
 }

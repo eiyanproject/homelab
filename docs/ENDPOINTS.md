@@ -10,9 +10,9 @@ that adds, moves or removes one.
 |---|---|---|
 | `https://<node>:8006/` | Proxmox API that OpenTofu talks to (the node `setup-host.sh` ran on) | `tofu/site.auto.tfvars` (`pve_endpoint`) |
 | `192.168.0.1` | LAN gateway for new guests | `tofu/site.auto.tfvars` (`gateway`) |
-| `192.168.0.117:8080` | CT 117 `platform`: the control panel (pages, JSON API `/api/v1/`, `/healthz`, `/readyz`, `/metrics`), LAN only. The runner on the same CT dials out to GitHub; no port | `tofu/guests.tf`, `ansible/roles/platform` |
-| `192.168.0.117:8000` | CT 117 `platform`: GlitchTip web UI, Sentry ingest and `/metrics`, LAN only | `tofu/guests.tf`, `services/glitchtip/compose.yaml` |
-| OMV share (Proxmox storage, ID of the owner's choosing, NFS or CIFS) | OMV's share; its `platform/` folder is bound into CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Proxmox Datacenter -> Storage; `scripts/platform-mount.sh` |
+| `192.168.0.117:8080` | CT 117 `platform`: the control panel (pages, JSON API `/api/v1/`, `/healthz`, `/readyz`, `/metrics`), LAN only. The runner on the same CT dials out to GitHub; no port | `scripts/create-lxc.sh` (made with pct), `tofu/host-guests.tf`, `ansible/roles/platform` |
+| `192.168.0.117:8000` | CT 117 `platform`: GlitchTip web UI, Sentry ingest and `/metrics`, LAN only | `scripts/create-lxc.sh`, `services/glitchtip/compose.yaml` |
+| OMV SMB share (`\\192.168.0.100\<share>`) | Mounted by the panel inside CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Panel → Settings → Storage (address); CT 117 `/var/lib/platform/panel.db`, `share` table |
 | `192.168.0.199` | CT 199 `tofu-throwaway`, exists only while testing the LXC module (eiyan) | `tofu/guests.tf` (`-var throwaway=true`) |
 | `192.168.0.201`, `192.168.0.200` | mon-eiyan / mon-eiyan2: VictoriaLogs syslog `:29514` (each node's guests ship to their own node) and VictoriaMetrics `:8428` (the platform backup's freshness is pushed to both) | `scripts/gen-inventory.py`, `ansible/roles/platform` (`ops.DefaultPaths` in the panel) |
 | `https://api.github.com/repos/<repo>/actions/runners/registration-token` | Mints runner registration tokens | `scripts/runner-token.sh` |
@@ -30,7 +30,7 @@ that adds, moves or removes one.
 | GlitchTip DSNs | Per-project ingest keys the apps' Sentry SDKs send with | GlitchTip → project → Settings → Client Keys; each app keeps its own in its own `.env` (`SENTRY_DSN`) |
 | ntfy token for GlitchTip alerts | Lets GlitchTip's alert webhook publish to the phone topic | In the webhook URL stored in GlitchTip → project → Alerts (see docs/PLATFORM.md) |
 | GlitchTip admin login | The owner's GlitchTip account | The owner's password manager |
-| `OMV_STORAGE` | Not secret: the Proxmox storage ID of the OMV share, which `scripts/bind-share.sh` binds into each box that needs it | `/etc/homelab/secrets.env` on the Proxmox host; set the first time a bind script asks (or by `--storage`) |
+| OMV share user and password | The OMV account the panel mounts the share with (write access to that share only) | Entered in Panel → Settings → Storage; stored in CT 117 `/var/lib/platform/panel.db` (mode 600), `share` table; never returned by the API or pages. Owner's copy: password manager |
 | `PLATFORM_READ_KEY` | The panel's `host-timer` API key: reads `/api/v1/runner/repos` and nothing else; `runner-token.sh` uses it | `/etc/homelab/secrets.env` on the Proxmox host; only its sha256 is in the panel's database |
 | Command Center's panel key | API key `command-center`: read + back up, restore test, clean up, pause/resume runners; no settings | Command Center's own `.env` (when its side is built); only its sha256 is in the panel's database |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |

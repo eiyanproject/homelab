@@ -11,6 +11,11 @@
 #   scripts/tofu.sh --yes                   # plan, guard, apply, commit the state
 #   scripts/tofu.sh -var throwaway=true     # plan with the HOME-10 test guest
 #   scripts/tofu.sh --target 'module.guest["runner"]' --yes
+#   scripts/tofu.sh --forget 'module.guest["platform"]' --yes
+#
+# --forget drops a guest from the state without touching it on the cluster
+# (tofu state rm), then commits the state: for a guest that is now made
+# another way (tofu/host-guests.tf). Nothing is planned or applied.
 #
 # Other arguments go to `tofu plan` as they are.
 set -euo pipefail
@@ -23,12 +28,13 @@ main() {
   source "$here/lib.sh"
   report_failures
 
-  local confirm=no plan_args=()
+  local confirm=no plan_args=() forget=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
       --target) plan_args+=("-target=$2"); shift 2 ;;
-      -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+      --forget) forget=$2; shift 2 ;;
+      -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
       *) plan_args+=("$1"); shift ;;
     esac
   done
@@ -53,6 +59,20 @@ main() {
 
   cd "$root/tofu"
   tofu init -input=false -lockfile=readonly >/dev/null || tofu init -input=false
+
+  if [[ -n "$forget" ]]; then
+    # a module instance shows in the list as its resources: <addr>.<resource>
+    if ! tofu state list 2>/dev/null | awk -v a="$forget" '$0 == a || index($0, a ".") == 1 {f = 1} END {exit !f}'; then
+      echo "$forget is not in the state - nothing to forget"; exit 0
+    fi
+    if [[ "$confirm" != yes ]]; then
+      echo "would forget $forget (the guest itself is not touched). Re-run with --yes."; exit 0
+    fi
+    say "forgetting $forget (the guest is not touched)"
+    tofu state rm -backup=- "$forget"
+    commit_state "$root" "forget $forget"
+    exit 0
+  fi
 
   say "plan"
   tofu plan -input=false -out="$plan" "${plan_args[@]}"
@@ -80,15 +100,20 @@ for g in json.load(sys.stdin):
   say "apply"
   tofu apply -input=false "$plan"
 
+  commit_state "$root" "apply"
+}
+
+# commit_state ROOT WHAT: commit and push the encrypted state.
+commit_state() {
   say "committing the encrypted state"
-  cd "$root"
+  cd "$1"
   git add tofu/state
   if git diff --cached --quiet; then
     echo "state unchanged"
   else
     git -c user.name="homelab host $(hostname)" -c user.email="homelab@$(hostname).invalid" \
-      commit -q -m "tofu state: apply on $(hostname) $(date -u +%FT%TZ)"
-    git push -q origin HEAD || warn "could not push the state - push it before anyone else applies: git -C $root push"
+      commit -q -m "tofu state: $2 on $(hostname) $(date -u +%FT%TZ)"
+    git push -q origin HEAD || warn "could not push the state - push it before anyone else applies: git -C $1 push"
     echo "pushed $(git rev-parse --short HEAD)"
   fi
 }

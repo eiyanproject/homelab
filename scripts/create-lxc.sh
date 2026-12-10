@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Creates and fully sets up the platform box: CT 117 on eiyan2, the GitHub
 # runner and GlitchTip on one Docker engine, with the control panel on :8080
-# (docs/PLATFORM.md). One command for the whole install: it runs the host
-# scripts in order (OpenTofu creates the CT, Ansible installs it) and asks for
-# what only you can give. Each step is skipped when it is already done, so
-# after a failure run it again and it carries on from where it stopped.
+# (docs/PLATFORM.md). One command for the whole install: it makes the CT with
+# pct, Ansible installs it, and it asks for what only you can give. Each step
+# is skipped when it is already done, so after a failure run it again and it
+# carries on from where it stopped.
 #
 # RUN THIS ON THE PROXMOX HOST, as root. Downloaded on its own it makes
 # /home/scripts/homelab a checkout of the repo and carries on from there:
@@ -18,23 +18,26 @@
 # It asks for the GitHub token and the panel password itself, in the
 # terminal, without echo.
 #
+# The CT is privileged with nesting and mount=cifs, like the video editor's:
+# the panel mounts the OMV share itself (Settings -> Storage). Only root@pam
+# may set feature flags on a privileged CT, so this makes it with pct, not
+# OpenTofu (tofu/host-guests.tf lists it for the inventory).
+#
 # Options:
-#   --omv-storage ID   the Proxmox storage that is the OMV share (NFS or CIFS).
-#                      Without it: OMV_STORAGE from /etc/homelab/secrets.env, or
-#                      it asks once and saves it there. No such storage yet:
-#                      the box runs, backups wait, and the next run binds it
-#   --yes              apply; without it you get the plan and nothing changes
+#   --yes         apply; without it you get the plan and nothing changes
+#   --recreate    CT 117 exists but unprivileged (made by OpenTofu before
+#                 2026-12-10): destroy it and make it again, privileged. Its
+#                 GlitchTip data, panel login and keys go with it
 #
 # Steps:
-#   0 push access       a deploy key, so OpenTofu can push its encrypted state
+#   0 push access       a deploy key, so the OpenTofu state can be pushed
 #   1 host tools        scripts/setup-host.sh (OpenTofu, Ansible, Proxmox token)
 #   2 GitHub token      GH_RUNNER_PAT in /etc/homelab/secrets.env
-#   3 the CT            scripts/tofu.sh, this guest only
-#   4 OMV share         scripts/platform-mount.sh (scripts/bind-share.sh), on every run
-#   5 install           scripts/ansible.sh platform (a snapshot first)
-#   6 panel login       platform-panel adduser (prints the TOTP key once)
-#   7 host-timer key    platform-panel addkey, saved as PLATFORM_READ_KEY
-#   8 runner tokens     scripts/runner-token.sh --install-timer
+#   3 the CT            pct create, privileged, nesting + mount=cifs, firewall
+#   4 install           scripts/ansible.sh platform (a snapshot first)
+#   5 panel login       platform-panel adduser (prints the TOTP key once)
+#   6 host-timer key    platform-panel addkey, saved as PLATFORM_READ_KEY
+#   7 runner tokens     scripts/runner-token.sh --install-timer
 #
 # HOMELAB_DIR picks another folder for the checkout. Updating later:
 # scripts/update-lxc.sh.
@@ -42,9 +45,10 @@ set -euo pipefail
 
 CTID=117
 GUEST=platform
-NEW_NODE=eiyan2      # tofu/guests.tf
-ROOTFS=local-lvm     # tofu/modules/lxc, var.storage
-NEED_GB=12           # tofu/guests.tf, disk_gb
+NEW_NODE=eiyan2      # tofu/host-guests.tf
+IP=192.168.0.117
+ROOTFS=local-lvm
+NEED_GB=12
 HOMELAB_REPO=${HOMELAB_REPO:-https://github.com/eiyanproject/homelab.git}
 HOMELAB_DIR=${HOMELAB_DIR:-/home/scripts/homelab}
 PANEL=${PLATFORM_PANEL_URL:-http://192.168.0.117:8080}
@@ -61,12 +65,12 @@ main() {
   report_failures
   steps=${HOMELAB_STEPS:-$here}   # tests point this at stand-ins
 
-  local confirm=no omv_storage="" args=("$@")
+  local confirm=no recreate=no args=("$@")
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      --omv-storage) omv_storage=$2; shift 2 ;;
-      -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
+      --recreate) recreate=yes; shift ;;
+      -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
@@ -74,11 +78,9 @@ main() {
   [[ $confirm == yes ]] && self_pull "$root" "$0" "${args[@]}"
   export HOMELAB_NO_PULL=1   # pulled once above; the steps don't pull again
   load_secrets
-  local mount_args=()
-  [[ -z "$omv_storage" ]] || mount_args=(--storage "$omv_storage")
 
   # ---- what is there (read-only) ----
-  local push=no tools=no pat=no node mounted=no installed=no owner=no readkey=no timer=no
+  local push=no tools=no pat=no node priv="" installed=no owner=no readkey=no timer=no
   if command -v tofu >/dev/null && [[ -x "$OPT/venv/bin/ansible-playbook" ]] &&
      has_secret PVE_API_TOKEN && has_secret TOFU_STATE_PASSPHRASE &&
      grep -qs '^alpine_template' "$root/tofu/site.auto.tfvars"; then tools=yes; fi
@@ -86,14 +88,25 @@ main() {
   has_secret GH_RUNNER_PAT && pat=yes
   node=$(ct_node "$CTID")
   if [[ -n "$node" ]]; then
-    [[ "$(mp0 "$node")" == *",mp=/mnt/omv" ]] && mounted=yes
-    if run_on "$node" pct exec "$CTID" -- test -x /usr/local/bin/platform-panel 2>/dev/null; then
+    priv=$(ct_conf "$node" unprivileged)   # "1" = unprivileged, "" or "0" = privileged
+    if [[ "$priv" != 1 ]] && run_on "$node" pct exec "$CTID" -- test -x /usr/local/bin/platform-panel 2>/dev/null; then
       installed=yes
       [[ "$(owners "$node")" -ge 1 ]] && owner=yes
+      has_secret PLATFORM_READ_KEY && [[ "$(keys "$node")" -ge 1 ]] && readkey=yes
     fi
   fi
-  has_secret PLATFORM_READ_KEY && readkey=yes
   systemctl is-enabled homelab-runner-token.timer >/dev/null 2>&1 && timer=yes
+
+  local old=no
+  [[ -n "$node" && "$priv" == 1 ]] && old=yes
+  if [[ $old == yes && $recreate != yes ]]; then
+    echo
+    echo "  CT $CTID is unprivileged (OpenTofu made it), so its panel cannot mount the"
+    echo "  OMV share. Run again with --recreate --yes: that destroys CT $CTID and makes"
+    echo "  it again, privileged. GlitchTip's data, the panel login and its keys go"
+    echo "  with it (you set the login up again; the runners re-register by themselves)."
+    [[ $confirm != yes ]] || exit 1
+  fi
 
   local free_gb=""
   [[ -n "$node" ]] || free_gb=$(storage_free_gb "$NEW_NODE" "$ROOTFS")
@@ -104,25 +117,18 @@ main() {
   row "0 push access (OpenTofu state)" "$push" "makes a deploy key; you add it in GitHub"
   row "1 host tools" "$tools" "setup-host.sh"
   row "2 GitHub token GH_RUNNER_PAT" "$pat" "asks for it"
-  if [[ -n "$node" ]]; then row "3 CT $CTID" yes ""
-  else row "3 CT $CTID" no "tofu.sh, this guest only (${free_gb:-?} GB free on $ROOTFS on $NEW_NODE, needs $NEED_GB)"; fi
-  if [[ $mounted == yes ]]; then row "4 OMV share bound at /mnt/omv" yes "(checked again on every run)"
-  else row "4 OMV share bound at /mnt/omv" no "platform-mount.sh: ${omv_storage:-${OMV_STORAGE:-asks which storage once}}, restarts the CT"; fi
-  row "5 installed" "$installed" "ansible.sh platform --yes (runs every time: snapshot, then only what changed)"
-  row "6 panel login" "$owner" "asks for a password, prints the TOTP key"
-  row "7 host-timer key PLATFORM_READ_KEY" "$readkey" "platform-panel addkey, saved without showing it"
-  row "8 runner token timer" "$timer" "runner-token.sh --install-timer"
+  if [[ $old == yes ]]; then row "3 CT $CTID privileged" no "DESTROYS the unprivileged CT $CTID, then pct create (--recreate)"
+  elif [[ -n "$node" ]]; then row "3 CT $CTID privileged" yes "(nesting + mount=cifs checked on every run)"
+  else row "3 CT $CTID privileged" no "pct create (${free_gb:-?} GB free on $ROOTFS on $NEW_NODE, needs $NEED_GB)"; fi
+  row "4 installed" "$installed" "ansible.sh platform --yes (runs every time: snapshot, then only what changed)"
+  row "5 panel login" "$owner" "asks for a password, prints the TOTP key"
+  row "6 host-timer key PLATFORM_READ_KEY" "$readkey" "platform-panel addkey, saved without showing it"
+  row "7 runner token timer" "$timer" "runner-token.sh --install-timer"
 
   if [[ $confirm != yes ]]; then
     if [[ $tools == no ]]; then
       say "the host tools step would do this:"
       "$steps/setup-host.sh"
-    elif [[ -z "$node" ]]; then
-      say "OpenTofu would do this (only CT $CTID):"
-      "$steps/tofu.sh" --target "module.guest[\"$GUEST\"]"
-    else
-      say "the OMV share:"
-      "$steps/platform-mount.sh" "${mount_args[@]}"
     fi
     echo
     echo "plan only - nothing changed. Run again with --yes."
@@ -130,42 +136,48 @@ main() {
   fi
 
   if [[ $push == no ]]; then
-    say "0/8 push access"
+    say "0/7 push access"
     setup_deploy_key "$root"
   fi
 
   if [[ $tools == no ]]; then
-    say "1/8 host tools"
+    say "1/7 host tools"
     "$steps/setup-host.sh" --yes
     load_secrets
   fi
 
   if [[ $pat == no ]]; then
-    say "2/8 GitHub token"
+    say "2/7 GitHub token"
     echo "  A fine-grained token: owner eiyanproject, only the runner's repos,"
     echo "  Administration: Read and write, nothing else (docs/PLATFORM.md)."
     ask_secret GH_RUNNER_PAT "GitHub token"
     load_secrets
   fi
 
-  if [[ -z "$node" ]]; then
-    say "3/8 the CT"
-    [[ -z "$free_gb" || "$free_gb" -ge "$NEED_GB" ]] ||
-      die "$ROOTFS on $NEW_NODE has $free_gb GB free; CT $CTID needs $NEED_GB"
-    "$steps/tofu.sh" --target "module.guest[\"$GUEST\"]" --yes
-    node=$(ct_node "$CTID")
-    [[ -n "$node" ]] || die "OpenTofu finished but CT $CTID is not in the cluster"
+  if [[ $old == yes ]]; then
+    say "3/7 destroying the unprivileged CT $CTID (--recreate)"
+    run_on "$node" pct stop "$CTID" 2>/dev/null || true
+    run_on "$node" pct destroy "$CTID" --purge 1
+    "$steps/tofu.sh" --forget "module.guest[\"$GUEST\"]" --yes
+    node=""
   fi
 
-  say "4/8 OMV share"
-  "$steps/platform-mount.sh" "${mount_args[@]}" --yes
+  if [[ -z "$node" ]]; then
+    say "3/7 the CT"
+    [[ -z "$free_gb" || "$free_gb" -ge "$NEED_GB" ]] ||
+      die "$ROOTFS on $NEW_NODE has $free_gb GB free; CT $CTID needs $NEED_GB"
+    make_ct "$root"
+    node=$NEW_NODE
+  else
+    ensure_features "$node"
+  fi
 
-  say "5/8 install"
+  say "4/7 install"
   "$steps/ansible.sh" "$GUEST" --yes
   wait_for "the panel ($PANEL/readyz)" 180 curl -fsS -m 3 -o /dev/null "$PANEL/readyz"
 
   if [[ "$(owners "$node")" -lt 1 ]]; then
-    say "6/8 panel login"
+    say "5/7 panel login"
     local pw pw2
     [[ -t 0 ]] || die "the panel login needs a password - run this script in a terminal"
     read -rsp "  Panel password (12 characters or more): " pw; echo
@@ -177,8 +189,8 @@ main() {
     echo "  Add that key to your authenticator app now: it is not shown again."
   fi
 
-  if ! has_secret PLATFORM_READ_KEY; then
-    say "7/8 host-timer key"
+  if ! has_secret PLATFORM_READ_KEY || [[ "$(keys "$node")" -lt 1 ]]; then
+    say "6/7 host-timer key"
     # A key an interrupted run made was never saved, so replace it.
     run_on "$node" pct exec "$CTID" -- sqlite3 "$DB" "DELETE FROM api_keys WHERE name = 'host-timer';"
     local tok
@@ -191,7 +203,7 @@ main() {
   fi
 
   if [[ $timer == no ]]; then
-    say "8/8 runner tokens"
+    say "7/7 runner tokens"
     "$steps/runner-token.sh" --install-timer --yes
   fi
 
@@ -199,15 +211,62 @@ main() {
   cat <<NEXT
 
   Still by hand (docs/PLATFORM.md):
-    - No OMV share yet? Add it in Proxmox (NFS or CIFS) and run this again.
-    - Panel -> Settings -> Unlock changes: paste the age public key (age1...).
-      Backups are refused until it is set. Then Status -> Back up now.
+    - Panel -> Settings -> Unlock changes -> Storage: the OMV share
+      (\\\\192.168.0.100\\<share>, its user and password), Test, Save, then Mount.
+      Backups and GlitchTip's uploads go there.
+    - Same page: paste the age public key (age1...). Backups are refused until
+      it is set. Then Status -> Back up now.
     - GlitchTip's first account:
         pct exec $CTID -- docker compose -f /opt/glitchtip/compose.yaml exec web ./manage.py createsuperuser
       (on $node), then the organization, projects and each app's SENTRY_DSN.
     - Register platform (:8080) and glitchtip (:8000) on both mon LXCs.
     - GitHub repo variable RUNS_ON = ["self-hosted","homelab"], then run Samples.
 NEXT
+}
+
+# make_ct ROOT: create CT 117 the way modules/lxc makes a guest, but
+# privileged with nesting and mount=cifs (root@pam only), then start it.
+make_ct() {
+  local tfvars="$1/tofu/site.auto.tfvars" template gateway prefix
+  template=$(tfvar "$tfvars" alpine_template)
+  gateway=$(tfvar "$tfvars" gateway)
+  prefix=$(tfvar "$tfvars" lan_prefix)
+  [[ -n "$template" && -n "$gateway" ]] || die "$tfvars has no alpine_template or gateway - run scripts/setup-host.sh --yes"
+  run_on "$NEW_NODE" pct create "$CTID" "$template" --hostname "$GUEST" --ostype alpine \
+    --unprivileged 0 --features nesting=1,mount=cifs \
+    --cores 4 --memory 3072 --swap 512 --rootfs "$ROOTFS:$NEED_GB" \
+    --net0 "name=eth0,bridge=vmbr0,firewall=1,ip=$IP/${prefix:-24},gw=$gateway" \
+    --onboot 1 --tags "ci;monitoring;host-script" \
+    --description "The platform box. Made by scripts/create-lxc.sh (eiyanproject/homelab), not OpenTofu."
+  # Inbound: only GlitchTip and the panel, from the LAN.
+  local fw="/nodes/$NEW_NODE/lxc/$CTID/firewall"
+  pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport 8080 --source 192.168.0.0/24 --comment "platform panel" --enable 1
+  pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport 8000 --source 192.168.0.0/24 --comment "GlitchTip" --enable 1
+  pvesh set "$fw/options" --enable 1 --policy_in DROP --policy_out ACCEPT
+  run_on "$NEW_NODE" pct start "$CTID"
+  wait_for "CT $CTID's network" 60 run_on "$NEW_NODE" pct exec "$CTID" -- ping -c1 -W2 "$gateway"
+}
+
+# ensure_features NODE: nesting and mount=cifs, set again if someone dropped them.
+ensure_features() {
+  local f
+  f=$(ct_conf "$1" features)
+  if [[ ",$f," != *",nesting=1,"* || "$f" != *"mount=cifs"* ]]; then
+    warn "CT $CTID features were '$f' - setting nesting=1,mount=cifs and restarting it"
+    run_on "$1" pct set "$CTID" --features nesting=1,mount=cifs
+    run_on "$1" pct reboot "$CTID"
+  fi
+}
+
+# tfvar FILE NAME: a value from site.auto.tfvars, without quotes.
+tfvar() {
+  sed -nE "s/^$2 *= *\"?([^\"]*)\"?.*/\1/p" "$1" 2>/dev/null | head -n 1 | tr -d ' '
+}
+
+# ct_conf NODE KEY: one key of CT 117's config ("" if not set).
+ct_conf() {
+  pvesh get "/nodes/$1/lxc/$CTID/config" --output-format json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$2"
 }
 
 # Downloaded on its own (curl): make HOMELAB_DIR a checkout and run its copy.
@@ -235,18 +294,16 @@ row() {
   else printf '  %-38s TO DO  %s\n' "$1" "$3"; fi
 }
 
-storage_active() {
-  pvesm status 2>/dev/null | awk -v s="$1" '$1 == s && $3 == "active" {f = 1} END {exit !f}'
-}
-
 storage_free_gb() {
   pvesh get "/nodes/$1/storage/$2/status" --output-format json 2>/dev/null |
     python3 -c 'import json, sys; print(int(json.load(sys.stdin).get("avail", 0)) // 1024**3)' || true
 }
 
-mp0() {
-  pvesh get "/nodes/$1/lxc/$CTID/config" --output-format json |
-    python3 -c 'import json, sys; print(json.load(sys.stdin).get("mp0", ""))'
+# keys NODE: how many host-timer keys the panel has (0 or 1).
+keys() {
+  local n
+  n=$(run_on "$1" pct exec "$CTID" -- sqlite3 "$DB" "SELECT count(*) FROM api_keys WHERE name = 'host-timer';" 2>/dev/null || true)
+  [[ "$n" =~ ^[0-9]+$ ]] && echo "$n" || echo 0
 }
 
 # owners NODE: how many panel logins exist (0 or 1).

@@ -3,12 +3,14 @@ package ops
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/eiyanproject/homelab/services/panel/internal/settings"
+	"github.com/eiyanproject/homelab/services/panel/internal/share"
 	"github.com/eiyanproject/homelab/services/panel/internal/system"
 )
 
@@ -193,5 +195,56 @@ func TestCronLine(t *testing.T) {
 	}
 	if got := cronLine("23:59", "x"); got != "59 23 * * * x\n" {
 		t.Fatalf("%q", got)
+	}
+}
+
+type fakeMounter struct {
+	got share.Config
+	err error
+}
+
+func (f *fakeMounter) Mount(_ context.Context, c share.Config) error { f.got = c; return f.err }
+
+func TestShareMountMakesFoldersAndRestartsGlitchTip(t *testing.T) {
+	r := newRig(t)
+	dir := t.TempDir()
+	r.st.cur.BackupDir, r.st.cur.UploadsDir = dir+"/backups", dir+"/glitchtip/uploads"
+	m := &fakeMounter{}
+	r.o.Share = m
+	r.o.ShareConfig = func() (share.Config, error) { return share.Config{Address: "//h/s"}, nil }
+	res, err := r.o.Do(context.Background(), "share_mount", "", "owner", "1.2.3.4")
+	if err != nil || !res.OK || m.got.Address != "//h/s" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, d := range []string{r.st.cur.BackupDir, r.st.cur.UploadsDir} {
+		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
+			t.Fatalf("%s not made", d)
+		}
+	}
+	if strings.Join(r.svc.Calls, ";") != "restart glitchtip" {
+		t.Fatalf("services: %v", r.svc.Calls)
+	}
+	if last := r.st.audit[len(r.st.audit)-1]; !strings.HasPrefix(last, "owner|share_mount|share mounted") {
+		t.Fatalf("audit: %s", last)
+	}
+}
+
+func TestShareMountFailureLeavesGlitchTipAlone(t *testing.T) {
+	r := newRig(t)
+	r.o.Share = &fakeMounter{err: errors.New("mount error(112): Host is down")}
+	r.o.ShareConfig = func() (share.Config, error) { return share.Config{Address: "//h/s"}, nil }
+	res, err := r.o.Do(context.Background(), "share_mount", "", "owner", "")
+	if err != nil || res.OK || !strings.Contains(res.Message, "Host is down") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if len(r.svc.Calls) != 0 {
+		t.Fatalf("services: %v", r.svc.Calls)
+	}
+}
+
+func TestShareMountWithoutAManagerIsUnknown(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.o.Do(context.Background(), "share_mount", "", "owner", ""); !errors.Is(err, ErrUnknownAction) {
+		t.Fatalf("%v", err)
 	}
 }

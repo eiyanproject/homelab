@@ -7,27 +7,10 @@
 locals {
   new_guests = merge(
     {
-      # The platform box (docs/superpowers/specs/2026-12-09-platform-box-design.md):
-      # the GitHub Actions runner and GlitchTip on one Docker engine, plus the
-      # control panel. Docker inside, so nesting. Sizes: see the design's
-      # disk budget (about 3.5 GB at rest, 7 GB peak).
-      platform = {
-        ctid      = 117
-        node      = "eiyan2"
-        hostname  = "platform"
-        os        = "alpine"
-        cores     = 4
-        memory_mb = 3072
-        swap_mb   = 512
-        disk_gb   = 12
-        nesting   = true
-        keyctl    = false
-        tags      = ["ci", "monitoring"]
-        firewall = [
-          { port = 8000, source = "192.168.0.0/24", comment = "GlitchTip" },
-          { port = 8080, source = "192.168.0.0/24", comment = "platform panel" },
-        ]
-      }
+      # The platform box (CT 117) is not made here: it is privileged with
+      # nesting and mount=cifs so its panel can mount the OMV share, and on a
+      # privileged CT only root@pam may set feature flags - never a token.
+      # scripts/create-lxc.sh makes it with pct; host-guests.tf lists it.
     },
     # HOME-10: the throwaway guest that proves the module creates and destroys.
     # Only the "throwaway" tag lets the plan guard allow its destroy.
@@ -74,5 +57,5 @@ module "guest" {
 
 output "guests" {
   description = "Every managed guest by name; scripts/gen-inventory.py turns it into the Ansible inventory."
-  value       = merge({ for k, m in module.guest : k => m.guest }, local.imported_guests)
+  value       = merge({ for k, m in module.guest : k => m.guest }, local.imported_guests, local.host_guests)
 }

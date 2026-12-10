@@ -5,9 +5,12 @@ the same items per ticket; tick them off here and there together.
 
 ## To deploy the platform box (docs/PLATFORM.md)
 
-- [x] Proxmox storage for the OMV share (added by the owner, CIFS).
-- [ ] Bind it into CT 117: run `update-lxc.sh --yes` (it asks which storage
-      once, fixes the CIFS owner, binds and restarts the CT).
+- [ ] Make CT 117 privileged: `create-lxc.sh --recreate --yes` on eiyan2
+      (destroys the unprivileged one; the panel login is set up again).
+- [ ] The OMV share in Panel → Settings → Storage (`\\192.168.0.100\<share>`,
+      an OMV user with write access), Test, Save, Mount. The Proxmox CIFS
+      storage added earlier is no longer used by the box; remove it if
+      nothing else uses it.
 - [ ] `age-keygen`: private key into the password manager, public key kept
       for the panel.
 - [x] GitHub fine-grained token (Administration: read and write on the

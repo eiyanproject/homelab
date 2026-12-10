@@ -44,6 +44,7 @@ var funcs = template.FuncMap{
 		return map[string]string{
 			"backup_now": "Back up now", "restore_test": "Test restore", "cleanup_now": "Clean up now",
 			"runner_pause": "Pause runners", "runner_resume": "Resume runners",
+			"share_mount": "Mount / Reconnect",
 		}[a]
 	},
 }
@@ -185,7 +186,8 @@ var flashes = map[string]string{
 	"restore_test": "Restore test started.", "cleanup_now": "Clean-up started.",
 	"runner_pause": "Runners paused.", "runner_resume": "Runners resumed.",
 	"restart": "Restarted.", "busy": "That is already running.", "failed": "That failed; see the audit log.",
-	"saved": "Saved and applied.",
+	"saved":       "Saved and applied.",
+	"share_mount": "Share mounted.", "share_saved": "Share saved. Mount it to use it.",
 }
 
 func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, c auth.Caller) {
@@ -213,8 +215,12 @@ func (s *Server) formAction(w http.ResponseWriter, r *http.Request, c auth.Calle
 		}
 		action = "failed"
 	}
+	back := "/"
+	if r.PostFormValue("back") == "settings" {
+		back = "/settings"
+	}
 	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- a same-site path; action is a known action name or busy/failed
-	http.Redirect(w, r, "/?done="+url.QueryEscape(action), http.StatusSeeOther)
+	http.Redirect(w, r, back+"?done="+url.QueryEscape(action), http.StatusSeeOther)
 }
 
 // ---- settings ----
@@ -230,15 +236,22 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, c auth.Cal
 		s.message(w, 500, "Something went wrong; it is in the panel log.")
 		return
 	}
-	s.renderSettings(w, http.StatusOK, c, cur, flashes[r.URL.Query().Get("done")], settingErrors[r.URL.Query().Get("e")])
+	s.renderSettings(w, http.StatusOK, c, cur, flashes[r.URL.Query().Get("done")], settingErrors[r.URL.Query().Get("e")],
+		r.URL.Query().Get("share"))
 }
 
-func (s *Server) renderSettings(w http.ResponseWriter, code int, c auth.Caller, cur settings.Settings, flash, errMsg string) {
+func (s *Server) renderSettings(w http.ResponseWriter, code int, c auth.Caller, cur settings.Settings, flash, errMsg, shareMsg string) {
+	sh, err := s.sharePublic()
+	if err != nil {
+		slog.Warn("settings page: share", "err", err)
+	}
 	s.render(w, code, "settings", pageData{Title: "Settings", Tab: "settings", CSRF: c.CSRF, Flash: flash, Error: errMsg,
 		Data: struct {
 			S        settings.Settings
+			Share    SharePublic
+			ShareMsg string
 			Unlocked bool
-		}{cur, c.SteppedUp}})
+		}{cur, sh, shareMsg, c.SteppedUp}})
 }
 
 // formSettings reads the form over the current settings.
@@ -294,7 +307,7 @@ func (s *Server) saveSettingsForm(w http.ResponseWriter, r *http.Request, c auth
 		} else {
 			logErr(r, err)
 		}
-		s.renderSettings(w, http.StatusBadRequest, c, next, "", msg)
+		s.renderSettings(w, http.StatusBadRequest, c, next, "", msg, "")
 		return
 	}
 	http.Redirect(w, r, "/settings?done=saved", http.StatusSeeOther)

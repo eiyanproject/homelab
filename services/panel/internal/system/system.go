@@ -350,6 +350,9 @@ func isMountPoint(root string) bool {
 	return false
 }
 
+// IsMountPoint is isMountPoint for other packages (the share's state).
+func IsMountPoint(root string) bool { return isMountPoint(root) }
+
 func defaultProbe(root string, d Disk) MountState {
 	var s MountState
 	if !isMountPoint(root) {

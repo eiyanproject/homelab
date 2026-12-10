@@ -30,6 +30,7 @@ import (
 	"github.com/eiyanproject/homelab/services/panel/internal/guard"
 	"github.com/eiyanproject/homelab/services/panel/internal/ops"
 	"github.com/eiyanproject/homelab/services/panel/internal/settings"
+	"github.com/eiyanproject/homelab/services/panel/internal/share"
 	"github.com/eiyanproject/homelab/services/panel/internal/store"
 	"github.com/eiyanproject/homelab/services/panel/internal/system"
 	"github.com/eiyanproject/homelab/services/panel/internal/web"
@@ -181,7 +182,9 @@ func serve(args []string) error {
 		Flag: filepath.Join(*state, "runners-paused")}
 	docker := system.DockerCLI{X: x}
 	mount := system.MountCheck{Root: settings.OMVRoot, Timeout: 2 * time.Second, Disk: system.Statfs{}}
-	o := &ops.Ops{Store: st, Files: files, Services: svc, Runners: runners, X: x, P: ops.DefaultPaths()}
+	smb := &share.Manager{X: x, Root: settings.OMVRoot, RunDir: "/run/platform", Mounted: system.IsMountPoint}
+	o := &ops.Ops{Store: st, Files: files, Services: svc, Runners: runners, X: x, P: ops.DefaultPaths(),
+		Share: smb, ShareConfig: st.Share}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -200,6 +203,7 @@ func serve(args []string) error {
 	mon := web.NewMonitor(docker, runners, *gtURL, time.Now)
 	go g.Run(ctx, 30*time.Second)
 	go mon.Run(ctx, 30*time.Second)
+	go autoMount(ctx, o, st, smb)
 	go func() {
 		t := time.NewTicker(24 * time.Hour)
 		defer t.Stop()
@@ -216,7 +220,7 @@ func serve(args []string) error {
 	}()
 
 	h, err := web.New(web.Deps{Store: st, Ops: o, Guard: g, Docker: docker, Mount: mount, Runners: runners,
-		Sessions: auth.NewSessions(8*time.Hour, 24*time.Hour), Throttle: auth.NewThrottle(), Monitor: mon,
+		Sessions: auth.NewSessions(8*time.Hour, 24*time.Hour), Throttle: auth.NewThrottle(), Monitor: mon, Share: smb,
 		GlitchtipURL: *gtURL, StateDir: *state, LocalDump: *localDump, Version: version, Commit: commit})
 	if err != nil {
 		return err
@@ -234,4 +238,23 @@ func serve(args []string) error {
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(sctx)
+}
+
+// autoMount tries the OMV share once at start when auto-mount is on and it
+// is not mounted already. Once: there is no retry timer (see internal/share).
+func autoMount(ctx context.Context, o *ops.Ops, st *store.Store, smb *share.Manager) {
+	c, err := st.Share()
+	if err != nil {
+		slog.Warn("share: read settings", "err", err)
+		return
+	}
+	if !c.Configured() || !c.AutoMount || smb.State().Mounted {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	res, err := o.Do(ctx, "share_mount", "", "panel", "")
+	if err != nil || !res.OK {
+		slog.Warn("share: auto-mount failed", "message", res.Message, "err", err)
+	}
 }

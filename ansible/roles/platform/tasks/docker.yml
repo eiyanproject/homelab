@@ -1,7 +1,7 @@
 ---
 - name: Packages
   community.general.apk:
-    name: [docker, docker-openrc, docker-cli-compose, docker-cli-buildx, age, sqlite, curl, openssl, bash]
+    name: [docker, docker-openrc, docker-cli-compose, docker-cli-buildx, age, sqlite, curl, openssl, bash, cifs-utils]
     state: present
     update_cache: true
 

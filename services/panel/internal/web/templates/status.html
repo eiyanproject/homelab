@@ -6,9 +6,9 @@
   <div class="row"><span class="dot {{if eq (print .Monitor.Runner) "running"}}running{{else if eq (print .Monitor.Runner) "paused"}}unknown{{else}}failed{{end}}"></span>
     <span class="grow"><span class="name">Runners</span><span class="sub">{{join .Repos ", "}}</span></span>
     <span class="sub">{{.Monitor.Runner}}{{if .Guard.Paused}} (disk guard){{end}}</span></div>
-  <div class="row"><span class="dot {{if and .OMV.Present .OMV.Writable}}running{{else}}unknown{{end}}"></span>
-    <span class="grow">OMV share</span>
-    <span class="sub">{{if and .OMV.Present .OMV.Writable}}{{gib .OMV.FreeBytes}} free{{else}}{{.OMV.Err}}{{end}}</span></div>
+  <div class="row"><span class="dot {{if and .OMV.Present .OMV.Writable}}running{{else if eq .Share.Label "offline"}}failed{{else}}unknown{{end}}"></span>
+    <span class="grow"><span class="name">OMV share</span><span class="sub">{{if and .OMV.Present .OMV.Writable}}{{gib .OMV.FreeBytes}} free{{else if eq .Share.Label "offline"}}offline: {{.Share.LastError}}{{else if eq .Share.Label "connected"}}{{.OMV.Err}}{{else}}{{.Share.Label}} (Settings → Storage){{end}}</span></span>
+    <a class="sub" href="/settings">Storage</a></div>
   <div class="row"><span class="grow">CI jobs since start</span><span class="sub">{{index .Monitor.Jobs "success"}} passed · {{index .Monitor.Jobs "failure"}} failed</span></div>
 </div>
 

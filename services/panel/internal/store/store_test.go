@@ -9,6 +9,7 @@ import (
 
 	"github.com/eiyanproject/homelab/services/panel/internal/auth"
 	"github.com/eiyanproject/homelab/services/panel/internal/settings"
+	"github.com/eiyanproject/homelab/services/panel/internal/share"
 )
 
 func open(t *testing.T) (*Store, string) {
@@ -110,5 +111,28 @@ func TestTOTPReplayRefused(t *testing.T) {
 	}
 	if again, _ := s.UseTOTPStep(step); again {
 		t.Fatal("replayed code accepted")
+	}
+}
+
+func TestShareBlankPasswordKeepsTheStoredOne(t *testing.T) {
+	s, _ := open(t)
+	if c, err := s.Share(); err != nil || c.Configured() {
+		t.Fatalf("fresh store: %+v %v", c, err)
+	}
+	if err := s.PutShare(share.Config{Address: "//h/s", Username: "u", Password: "p1", AutoMount: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutShare(share.Config{Address: "//h/s2", Username: "u2"}, false); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.Share()
+	if c.Address != "//h/s2" || c.Username != "u2" || c.Password != "p1" || c.AutoMount {
+		t.Fatalf("kept: %+v", c)
+	}
+	if err := s.PutShare(share.Config{Address: "//h/s2"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Share(); c.Password != "" {
+		t.Fatal("password not cleared")
 	}
 }

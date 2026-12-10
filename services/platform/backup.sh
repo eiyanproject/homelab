@@ -46,7 +46,7 @@ chmod 600 "$LOCAL/latest.dump"
 # 2-3. encrypted copy on OMV. A plain folder at the share's path is this box's
 # own small disk, so the share must be an actual mount point.
 awk -v m="$OMV_ROOT" '$5 == m { found = 1 } END { exit !found }' /proc/self/mountinfo ||
-  fail "the OMV share is not mounted at $OMV_ROOT - run scripts/platform-mount.sh on the host (local dump kept)"
+  fail "the OMV share is not mounted at $OMV_ROOT - mount it in the panel, Settings -> Storage (local dump kept)"
 [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] ||
   fail "OMV folder $BACKUP_DIR is missing or not writable - is the share mounted? (local dump kept)"
 

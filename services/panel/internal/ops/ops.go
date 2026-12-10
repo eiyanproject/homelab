@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eiyanproject/homelab/services/panel/internal/settings"
+	"github.com/eiyanproject/homelab/services/panel/internal/share"
 	"github.com/eiyanproject/homelab/services/panel/internal/system"
 )
 
@@ -49,7 +51,7 @@ func DefaultPaths() Paths {
 }
 
 // Actions a caller can run, by name. restart takes a part.
-var Actions = []string{"backup_now", "restore_test", "cleanup_now", "runner_pause", "runner_resume", "restart"}
+var Actions = []string{"backup_now", "restore_test", "cleanup_now", "runner_pause", "runner_resume", "restart", "share_mount"}
 
 // RestartParts are the parts "restart" accepts.
 var RestartParts = []string{"glitchtip", "runners", "panel"}
@@ -65,6 +67,14 @@ type Ops struct {
 	ScriptTimeout time.Duration
 	// after runs f later (the panel restarting itself answers first).
 	After func(d time.Duration, f func())
+	// Share mounts the OMV share (share_mount); ShareConfig reads its setup.
+	Share       Mounter
+	ShareConfig func() (share.Config, error)
+}
+
+// Mounter mounts the OMV share (internal/share.Manager).
+type Mounter interface {
+	Mount(ctx context.Context, c share.Config) error
 }
 
 const (
@@ -286,6 +296,10 @@ func (o *Ops) do(ctx context.Context, action, part string) (Result, error) {
 		return o.script(ctx, "restore-test.sh")
 	case "cleanup_now":
 		return o.script(ctx, "cleanup.sh")
+	case "share_mount":
+		if o.Share != nil && o.ShareConfig != nil {
+			return o.mountShare(ctx)
+		}
 	case "runner_pause":
 		return Result{true, "runners paused"}, o.Runners.Pause(ctx)
 	case "runner_resume":
@@ -310,4 +324,30 @@ func (o *Ops) do(ctx context.Context, action, part string) (Result, error) {
 		}
 	}
 	return Result{}, ErrUnknownAction
+}
+
+// mountShare mounts (or reconnects) the OMV share, makes the backup and
+// uploads folders on it, and restarts GlitchTip so its uploads folder is the
+// one on the share, not the empty folder underneath.
+func (o *Ops) mountShare(ctx context.Context) (Result, error) {
+	c, err := o.ShareConfig()
+	if err != nil {
+		return Result{}, err
+	}
+	if err := o.Share.Mount(ctx, c); err != nil {
+		return Result{OK: false, Message: "not mounted: " + err.Error()}, nil
+	}
+	cur, err := o.Store.Settings()
+	if err != nil {
+		return Result{}, err
+	}
+	for _, d := range []string{cur.BackupDir, cur.UploadsDir} {
+		if err := os.MkdirAll(d, 0o770); err != nil {
+			return Result{OK: false, Message: "mounted, but could not make " + d + ": " + err.Error()}, nil
+		}
+	}
+	if err := o.Services.Restart(ctx, "glitchtip"); err != nil {
+		return Result{OK: false, Message: "mounted, but GlitchTip did not restart: " + err.Error()}, nil
+	}
+	return Result{OK: true, Message: "share mounted at " + settings.OMVRoot + "; GlitchTip restarted"}, nil
 }

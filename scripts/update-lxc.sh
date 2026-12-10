@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Updates the platform box (CT 117) to this repo's main:
 #   1. pulls this checkout and re-runs the new copy
-#   2. binds the OMV share if it is not bound yet (scripts/platform-mount.sh)
+#   2. stops if the CT is still the old unprivileged one (create-lxc.sh
+#      --recreate makes it privileged, so the panel can mount the OMV share)
 #   3. snapshots the CT (the newest 3 are kept) and prints the rollback command
 #   4. runs the Ansible role: it changes only what differs, rebuilds the panel
 #      only when its code changed, and never writes a setting the panel owns
@@ -45,7 +46,13 @@ main() {
     esac
   done
   require_pve_host
-  [[ -n "$(ct_node "$CTID")" ]] || die "CT $CTID does not exist - install it with scripts/create-lxc.sh"
+  local node
+  node=$(ct_node "$CTID")
+  [[ -n "$node" ]] || die "CT $CTID does not exist - install it with scripts/create-lxc.sh"
+  if pvesh get "/nodes/$node/lxc/$CTID/config" --output-format json |
+     python3 -c 'import json, sys; sys.exit(str(json.load(sys.stdin).get("unprivileged", 0)) != "1")'; then
+    die "CT $CTID is unprivileged, so its panel cannot mount the OMV share - run scripts/create-lxc.sh --recreate --yes (it destroys and remakes CT $CTID)"
+  fi
   [[ $confirm == yes ]] && self_pull "$root" "$0" "${args[@]}"
   export HOMELAB_NO_PULL=1
 
@@ -66,8 +73,6 @@ main() {
         while read -r line; do echo "                $line"; done <<<"$new"
       fi
     fi
-    say "the OMV share:"
-    "$steps/platform-mount.sh"
     say "what the role would change (check mode, from the checkout as it is now):"
     "$steps/ansible.sh" "$GUEST"
     echo
@@ -75,8 +80,6 @@ main() {
     return 0
   fi
 
-  say "the OMV share"
-  "$steps/platform-mount.sh" --yes
   say "update"
   "$steps/ansible.sh" "$GUEST" --yes
 

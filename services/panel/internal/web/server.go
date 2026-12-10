@@ -44,6 +44,7 @@ type Deps struct {
 	Sessions *auth.Sessions
 	Throttle *auth.Throttle
 	Monitor  *Monitor
+	Share    ShareManager
 
 	// GlitchtipURL is checked by /readyz and the monitor (any answer below 500).
 	GlitchtipURL string
@@ -125,6 +126,8 @@ func New(d Deps) (*Server, error) {
 	add("GET", "/", read, "", s.statusPage)
 	add("GET", "/settings", read, "", s.settingsPage)
 	add("POST", "/settings", change, "", s.saveSettingsForm)
+	add("POST", "/settings/share", change, "", s.saveShareForm)
+	add("POST", "/settings/share/test", change, "", s.testShareForm)
 	add("POST", "/stepup", read, "", s.stepUp)
 	add("POST", "/logout", read, "", s.logout)
 
@@ -134,6 +137,9 @@ func New(d Deps) (*Server, error) {
 	add("GET", "/api/v1/runner/repos", read, "runner_repos", s.apiRepos)
 	add("GET", "/api/v1/backups", read, "", s.apiBackups)
 	add("GET", "/api/v1/audit", read, "", s.apiAudit)
+	add("GET", "/api/v1/share", read, "", s.apiShare)
+	add("PUT", "/api/v1/share", change, "", s.apiPutShare)
+	add("POST", "/api/v1/share/test", change, "", s.apiTestShare)
 	for _, a := range ops.Actions {
 		if a == "restart" {
 			add("POST", "/api/v1/actions/restart/{part}", auth.LevelOperate, a, s.apiAction)

@@ -49,9 +49,10 @@ main() {
   tofu init -input=false -lockfile=readonly >/dev/null
   local managed
   managed=$(tofu state list 2>/dev/null | sed -nE 's/^proxmox_virtual_environment_(container\.ct|vm\.vm)_([0-9]+)$/\2/p' | sort -u)
-  # New guests made by modules/lxc are not imported.
+  # New guests made by modules/lxc, and those a host script makes
+  # (host-guests.tf), are not imported.
   local module_ids
-  module_ids=$(sed -nE 's/^ *ctid *= *([0-9]+).*/\1/p' guests.tf)
+  module_ids=$(sed -nE 's/^ *ctid *= *([0-9]+).*/\1/p' guests.tf; sed -nE 's/.*vmid *= *([0-9]+).*/\1/p' host-guests.tf)
 
   local work; work=$(mktemp -d)
   # shellcheck disable=SC2064 # expand now: the variable is local to main, gone by EXIT

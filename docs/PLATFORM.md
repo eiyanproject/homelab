@@ -70,8 +70,8 @@ bash create-lxc.sh --yes    # do the missing steps
 ```
 
 Later runs use the checkout's copy: `/home/scripts/homelab/scripts/create-lxc.sh --yes`.
-`--omv-storage <ID>` names the OMV share's storage; without it the script
-asks once and remembers (see [the OMV share](#the-omv-share)).
+`--recreate` is only for a CT 117 that OpenTofu made before 2026-12-10
+(unprivileged): see [making it privileged](#making-an-old-ct-117-privileged).
 
 It runs the host scripts in order, skipping each step that is already done,
 so after a failure it is run again and carries on where it stopped:
@@ -81,62 +81,69 @@ so after a failure it is run again and carries on where it stopped:
 | 0 push access | only if the checkout can't push yet: makes `/root/.ssh/homelab_deploy`, shows its public half to add in GitHub (Deploy keys, write access), waits for Enter. OpenTofu pushes its encrypted state |
 | 1 host tools | `setup-host.sh --yes` (OpenTofu, Ansible, Proxmox token, Alpine template) |
 | 2 GitHub token | asks for it without echo, saves `GH_RUNNER_PAT` in `/etc/homelab/secrets.env` |
-| 3 the CT | `tofu.sh --target 'module.guest["platform"]' --yes` (only this guest; checks the space on eiyan2 first) |
-| 4 OMV share | `platform-mount.sh --yes` on every run (`bind-share.sh`): binds `<ID>/platform` at `/mnt/omv`, fixing a CIFS owner first, and restarts the CT when the bind is new. No NFS/CIFS storage yet: skipped, the next run binds it |
-| 5 install | `ansible.sh platform --yes` (snapshot first; Docker, GlitchTip, runner image, panel), then waits for `/readyz`. The role adds a boot service, `cgroup-delegate`, that hands the cgroup v2 controllers down inside the LXC; without it Docker can't set memory limits (`memory.max: no such file`) |
-| 6 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
-| 7 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it |
-| 8 runner tokens | `runner-token.sh --install-timer --yes` |
+| 3 the CT | `pct create` on eiyan2 (checks the space first): **privileged**, `nesting=1,mount=cifs`, 4 cores, 3 GiB + 512 MiB swap, 12 GB on local-lvm, `192.168.0.117`, on at boot; firewall input DROP except 8000 and 8080 from 192.168.0.0/24. On later runs it only checks the features are still there |
+| 4 install | `ansible.sh platform --yes` (snapshot first; Docker, `cifs-utils`, GlitchTip, runner image, panel), then waits for `/readyz`. The role adds a boot service, `cgroup-delegate`, that hands the cgroup v2 controllers down inside the LXC; without it Docker can't set memory limits (`memory.max: no such file`) |
+| 5 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
+| 6 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it (made again if the panel no longer has it) |
+| 7 runner tokens | `runner-token.sh --install-timer --yes` |
 
 Each of those scripts also runs on its own, with the same plan-then-`--yes`.
 
-The panel and `backup.sh` count the share only if `/mnt/omv` is a mount
-point. A plain folder there is the box's own disk, so the Status page shows
-"not mounted" and backups are refused (the local dump is kept) until the
-share is bound.
+**Why pct and not OpenTofu.** The panel mounts the OMV share itself, like
+the video editor does, and an unprivileged LXC can't mount CIFS. On a
+privileged CT Proxmox lets only root@pam change feature flags, never an API
+token, so OpenTofu can't make this one. `tofu/host-guests.tf` lists it so
+the Ansible inventory still has it, and `import-guests.sh` leaves it alone.
+Everything inside the CT runs in Docker, so a CI job still has Docker's
+walls around it; the CT is privileged only towards the node.
 
 ### The OMV share
 
-`create-lxc.sh` and `update-lxc.sh` bind it on every run, through
-`scripts/platform-mount.sh` → `scripts/bind-share.sh` (the same script every
-system uses for its share). Run on its own it shows its plan first, like the
-others:
+Set in the panel, not on the host: **Settings → Unlock changes → Storage**,
+the same as the video editor's shares.
+
+| Field | |
+|---|---|
+| Share address | `\\192.168.0.100\<share>` (or `//host/share/sub/folder`) |
+| Username, password | an OMV user with write access to that share. The password is kept in the panel's database (mode 600) and never shown again; blank keeps the stored one |
+| Domain, extra options | usually empty; options such as `vers=3.0` |
+| Mount when the panel starts | on by default |
+
+**Test without saving** mounts it read-only somewhere else, lists it and
+unmounts. **Save share**, then **Mount** (Settings or Status). The panel runs
+`mount -t cifs` itself at `/mnt/omv`, with the credentials in a 0600 file
+that is removed right after; then it makes `backups/` and
+`glitchtip/uploads/` and restarts GlitchTip so it writes to the share.
+
+Three states, on Status and Settings: **not connected yet**, **connected**,
+**offline** (with the mount error and when). It tries once when the panel
+starts (if auto-mount is on) and when you press Mount / Reconnect. Nothing
+retries in the background, so a sleeping NAS stays asleep. An API key with
+`share_mount` can press the button too.
+
+The panel and `backup.sh` count the share only if `/mnt/omv` is a mount
+point. A plain folder there is the box's own disk, so backups are refused
+(the local dump is kept) until the share is mounted.
+
+### Making an old CT 117 privileged
+
+A CT 117 that OpenTofu made is unprivileged. `create-lxc.sh` and
+`update-lxc.sh` stop and say so. On eiyan2:
 
 ```bash
-scripts/platform-mount.sh          # plan
-scripts/platform-mount.sh --yes
+/home/scripts/homelab/scripts/create-lxc.sh --recreate --yes
 ```
 
-What it does, on the node it runs on (Proxmox mounts the storage on every
-node at `/mnt/pve/<ID>`):
+It stops and destroys CT 117, drops it from the OpenTofu state
+(`tofu.sh --forget 'module.guest["platform"]' --yes`, which commits the
+state and touches no guest), then carries on as a new install. Lost with the
+old CT: GlitchTip's data, the panel login (step 5 asks again, with a new
+TOTP key) and its API keys (step 6 makes the host-timer key again). The
+runners register again on their own.
 
-1. **Which storage.** `--storage <ID>`, else `OMV_STORAGE` in
-   `/etc/homelab/secrets.env`, else it lists the active NFS and CIFS storages
-   and asks once. The answer is saved as `OMV_STORAGE`. No such storage at
-   all: it says so and changes nothing, so the install carries on.
-2. **Write access for the CT's root**, uid 100000 on the host (the CT is
-   unprivileged).
-   - **CIFS:** owners are set when the share is mounted, so `chown` does
-     nothing. If uid 100000 can't write, it adds
-     `uid=100000,gid=100000,file_mode=0770,dir_mode=0770` to the storage's
-     options (keeping its others; this changes the owner for everything that
-     uses the storage, and the host's root can still write) and has Proxmox
-     mount it again on every node. If it still can't write, the OMV user in
-     the storage's credentials lacks write access to the share.
-   - **NFS:** `chown -R 100000:100000` on the folder (or export it from OMV
-     with `all_squash,anonuid=100000,anongid=100000`).
-3. **Folders:** `<ID>/platform/backups` and `<ID>/platform/glitchtip/uploads`
-   (the uploads folder must exist before GlitchTip starts).
-4. **Bind:** `pct set 117 -mp0 /mnt/pve/<ID>/platform,mp=/mnt/omv`, then a
-   CT restart when the bind (or the CIFS mount) is new, and a write test from
-   inside.
-
-Bind mounts can only be set by root@pam itself, not by an API token, which
-is why OpenTofu doesn't do this. The panel's Status page shows the share as
-mounted once it is bound.
-
-Open `http://192.168.0.117:8080`, log in, **Settings → Unlock changes**, put
-the `age1...` public key in, check the repo list, save. Backups are refused
+Open `http://192.168.0.117:8080`, log in, **Settings → Unlock changes**: the
+Storage section above, then put the `age1...` public key in, check the repo
+list, save. Backups are refused
 until the key is set.
 
 GlitchTip's first account (sign-up is off):
@@ -203,7 +210,10 @@ JSON, `Authorization: Bearer <key>`. Errors: `{"error":{"code":"...","message":"
 | GET | `/api/v1/runner/repos` | `read` or `runner_repos` |
 | GET | `/api/v1/backups`, `/api/v1/audit?days=30` | `read` |
 | POST | `/api/v1/actions/backup_now`, `restore_test`, `cleanup_now` | a key with that action; answers 202 and runs in the background (409 if already running) |
-| POST | `/api/v1/actions/runner_pause`, `runner_resume` | a key with that action |
+| POST | `/api/v1/actions/runner_pause`, `runner_resume`, `share_mount` | a key with that action |
+| GET | `/api/v1/share` | `read`: address, user, `has_password`, state; never the password |
+| PUT | `/api/v1/share` | the owner, unlocked (a blank `password` keeps the stored one; `clear_password` forgets it) |
+| POST | `/api/v1/share/test` | the owner, unlocked: tries the body without saving it |
 | POST | `/api/v1/actions/restart/{glitchtip,runners,panel}` | a key with `restart` |
 
 Every action is in the audit log with who called it.

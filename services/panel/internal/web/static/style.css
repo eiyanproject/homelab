@@ -50,3 +50,6 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; colo
 input, textarea { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 .flash { padding: 10px 14px; border-radius: 10px; background: #15301f; border: 1px solid #23573a; }
 .flash.bad { background: #3a1d22; border-color: #6b2a33; color: #ffb3b3; }
+label.check { flex-direction: row; align-items: center; gap: 10px; color: var(--fg); }
+label.check input { min-height: 0; width: 20px; height: 20px; }
+.card .actions { padding: 0 14px 14px; }

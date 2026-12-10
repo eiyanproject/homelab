@@ -86,5 +86,6 @@ guest at a time with `--limit <name>` if you prefer.
 
 See [PLATFORM.md](PLATFORM.md): the hand steps, then `create-lxc.sh --yes`
 (downloadable with curl), which runs `tofu.sh` and `ansible.sh platform` for
-this guest and sets up its login and keys; the OMV share after, with
-`platform-mount.sh --storage <ID> --yes`. Updates: `scripts/update-lxc.sh --yes`.
+makes CT 117 with pct (privileged, so the panel can mount the OMV share),
+runs `ansible.sh platform` and sets up its login and keys; the OMV share
+after, in the panel (Settings → Storage). Updates: `scripts/update-lxc.sh --yes`.

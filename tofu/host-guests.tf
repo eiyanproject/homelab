@@ -1,0 +1,13 @@
+# Guests made by a host script instead of OpenTofu, listed here so the Ansible
+# inventory has them. scripts/import-guests.sh never imports these.
+#
+# platform (CT 117): privileged with nesting and mount=cifs so its panel can
+# mount the OMV share itself. On a privileged CT only root@pam may set
+# feature flags, never an API token, so scripts/create-lxc.sh makes it with
+# pct (same size, address and firewall as a modules/lxc guest).
+
+locals {
+  host_guests = {
+    platform = { vmid = 117, node = "eiyan2", hostname = "platform", ip = "192.168.0.117", type = "lxc", os = "alpine" }
+  }
+}

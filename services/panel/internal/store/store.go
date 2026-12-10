@@ -1,5 +1,7 @@
 // Package store is the panel's SQLite database: settings and their history,
-// API keys (hashed), the audit log and the owner's login.
+// API keys (hashed), the audit log, the owner's login and the OMV share's
+// address and login (the database is 0600, like the video editor's
+// settings.json; the password is never returned by the API).
 package store
 
 import (
@@ -16,6 +18,7 @@ import (
 
 	"github.com/eiyanproject/homelab/services/panel/internal/auth"
 	"github.com/eiyanproject/homelab/services/panel/internal/settings"
+	"github.com/eiyanproject/homelab/services/panel/internal/share"
 )
 
 const schema = `
@@ -48,6 +51,15 @@ CREATE TABLE IF NOT EXISTS owner (
   pw_hash   TEXT NOT NULL,
   totp      TEXT NOT NULL,
   last_step INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS share (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  address    TEXT NOT NULL,
+  username   TEXT NOT NULL,
+  password   TEXT NOT NULL,
+  domain     TEXT NOT NULL,
+  options    TEXT NOT NULL,
+  auto_mount INTEGER NOT NULL
 );`
 
 // Store is safe for concurrent use.
@@ -149,6 +161,40 @@ func (s *Store) PutSettings(n settings.Settings, actor string) error {
 		return err
 	}
 	_, err = s.db.Exec(`INSERT INTO settings(json, actor, at) VALUES(?,?,?)`, string(raw), actor, ts(s.now()))
+	return err
+}
+
+// Share returns the OMV share as set up; a zero Config when it never was.
+func (s *Store) Share() (share.Config, error) {
+	var c share.Config
+	var auto int
+	err := s.db.QueryRow(`SELECT address, username, password, domain, options, auto_mount FROM share WHERE id = 1`).
+		Scan(&c.Address, &c.Username, &c.Password, &c.Domain, &c.Options, &auto)
+	if errors.Is(err, sql.ErrNoRows) {
+		return share.Config{}, nil
+	}
+	c.AutoMount = auto == 1
+	return c, err
+}
+
+// PutShare stores the share. An empty password keeps the stored one unless
+// clearPassword is set (as in the video editor: the password is write-only).
+func (s *Store) PutShare(c share.Config, clearPassword bool) error {
+	if c.Password == "" && !clearPassword {
+		cur, err := s.Share()
+		if err != nil {
+			return err
+		}
+		c.Password = cur.Password
+	}
+	auto := 0
+	if c.AutoMount {
+		auto = 1
+	}
+	_, err := s.db.Exec(`INSERT INTO share(id, address, username, password, domain, options, auto_mount) VALUES(1,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET address=excluded.address, username=excluded.username, password=excluded.password,
+		domain=excluded.domain, options=excluded.options, auto_mount=excluded.auto_mount`,
+		c.Address, c.Username, c.Password, c.Domain, c.Options, auto)
 	return err
 }
 
