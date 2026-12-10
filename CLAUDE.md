@@ -65,7 +65,7 @@ has the shape; docs/ has the runbooks.
 - `python -m unittest discover -s tests` - the host scripts and their Python
   helpers (the bash ones run on Linux only).
 - `go test ./...` in `services/panel` (CI gate: 67 % coverage).
-- CI (`.github/workflows/ci.yml`): `tofu fmt`/`validate`, ansible-lint,
+- CI (`.github/workflows/ci.yml`): `tofu fmt`/`validate`, actionlint, ansible-lint,
   shellcheck, these tests, Semgrep.
 - `.github/workflows/samples.yml` runs every shared workflow on `examples/`;
   its manual cases prove each gate fails on a broken sample.
