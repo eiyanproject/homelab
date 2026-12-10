@@ -13,8 +13,11 @@ LABEL homelab.keep="1"
 ARG RUNNER_VERSION
 ARG RUNNER_SHA256
 
+# AGENT_TOOLSDIRECTORY: setup-python's ready-made builds only run from
+# /opt/hostedtoolcache, the folder GitHub's own runners use.
 ENV DEBIAN_FRONTEND=noninteractive \
-    RUNNER_ALLOW_RUNASROOT=0
+    RUNNER_ALLOW_RUNASROOT=0 \
+    AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 
 # Docker CLI only (the daemon is the LXC's, through the mounted socket), from
 # Docker's own repository (Ubuntu has no CLI-only package); its signing key is
@@ -40,7 +43,8 @@ RUN test -n "$RUNNER_VERSION" && test -n "$RUNNER_SHA256" \
 
 RUN useradd -m -u 1001 runner \
  && echo 'runner ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/runner \
- && mkdir -p /opt/runner && chown runner:runner /opt/runner
+ && mkdir -p /opt/runner /opt/hostedtoolcache \
+ && chown runner:runner /opt/runner /opt/hostedtoolcache
 
 WORKDIR /opt/runner
 RUN curl -fsSL -o runner.tgz "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \

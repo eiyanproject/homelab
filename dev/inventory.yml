@@ -1,0 +1,17 @@
+# The dev box for the real roles (dev/run.sh). Same host name as the real
+# box, so the same playbook runs; nothing here reaches anything live.
+all:
+  vars:
+    ansible_connection: community.docker.docker_api
+  hosts:
+    platform:
+      ansible_host: platform-dev
+      # A number: the Docker connection then skips its `id` lookup before each
+      # file copy, which sometimes comes back empty over Docker Desktop.
+      ansible_user: "0"
+      guest_ip: localhost
+      log_collector: ""
+      platform_vm_urls: []
+  children:
+    lxc: {hosts: {platform: null}}
+    alpine: {hosts: {platform: null}}

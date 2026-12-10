@@ -275,7 +275,7 @@ own backups, turn on OMV's own snapshots of the share (optional, in OMV).
 
 Nothing is pinned: every update run takes the newest of everything. The
 runner (the newest actions/runner release, checked against GitHub's SHA-256)
-on the newest Ubuntu LTS (`ubuntu:latest`, as GitHub's own runners; setup-python only ships builds for Ubuntu), GlitchTip `latest`, Valkey, Postgres
+on the newest Ubuntu LTS (`ubuntu:latest`, as GitHub's own runners; setup-python only ships builds for Ubuntu, and they run only from `/opt/hostedtoolcache`, set as `AGENT_TOOLSDIRECTORY`), GlitchTip `latest`, Valkey, Postgres
 17.x (it stays on 17: a new major needs a data migration), Go, and the
 Alpine packages (`apk upgrade`). To update, from the host
 

@@ -1,0 +1,35 @@
+# The dev box: see dev/README.md. Everything here is throwaway.
+name: platform-dev
+services:
+  box:
+    build: box
+    container_name: platform-dev
+    hostname: platform
+    privileged: true
+    cgroup: private
+    volumes:
+      - docker:/var/lib/docker
+      # Stands in for the OMV share: a volume is a mount point, as the share is.
+      - omv:/mnt/omv
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18000:8000"
+  ansible:
+    build:
+      context: ../ansible
+      dockerfile: ../dev/ansible/Dockerfile
+    profiles: [tools]
+    volumes:
+      - ..:/repo
+      - /var/run/docker.sock:/var/run/docker.sock
+    working_dir: /repo/ansible
+    environment:
+      # ansible.cfg is ignored in a folder mounted from Windows (it looks
+      # world-writable), so its settings are given here.
+      ANSIBLE_CONFIG: /repo/ansible/ansible.cfg
+      ANSIBLE_ROLES_PATH: /repo/ansible/roles
+      ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
+      ANSIBLE_HOST_KEY_CHECKING: "False"
+volumes:
+  docker: {}
+  omv: {}

@@ -166,6 +166,7 @@ func serve(args []string) error {
 	state := fs.String("state", "/var/lib/platform", "folder for the scripts' results and the pause flag")
 	gtURL := fs.String("glitchtip-url", "http://127.0.0.1:8000/", "GlitchTip, for the health check")
 	localDump := fs.String("local-dump", "/srv/glitchtip/backups/latest.dump", "the local unencrypted dump")
+	vmURLs := fs.String("vm-urls", ops.DefaultPaths().VMURLs, "VictoriaMetrics the backup reports to, comma or space separated; empty: none (a dev box)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -183,7 +184,9 @@ func serve(args []string) error {
 	docker := system.DockerCLI{X: x}
 	mount := system.MountCheck{Root: settings.OMVRoot, Timeout: 2 * time.Second, Disk: system.Statfs{}}
 	smb := &share.Manager{X: x, Root: settings.OMVRoot, RunDir: "/run/platform", Mounted: system.IsMountPoint}
-	o := &ops.Ops{Store: st, Files: files, Services: svc, Runners: runners, X: x, P: ops.DefaultPaths(),
+	paths := ops.DefaultPaths()
+	paths.VMURLs = strings.Join(strings.FieldsFunc(*vmURLs, func(r rune) bool { return r == ',' || r == ' ' }), " ")
+	o := &ops.Ops{Store: st, Files: files, Services: svc, Runners: runners, X: x, P: paths,
 		Share: smb, ShareConfig: st.Share}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
