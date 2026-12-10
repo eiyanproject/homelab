@@ -70,6 +70,8 @@ type Ops struct {
 	// Share mounts the OMV share (share_mount); ShareConfig reads its setup.
 	Share       Mounter
 	ShareConfig func() (share.Config, error)
+	// MkdirAll makes the folders on the share (os.MkdirAll when nil).
+	MkdirAll func(path string, perm os.FileMode) error
 }
 
 // Mounter mounts the OMV share (internal/share.Manager).
@@ -341,8 +343,12 @@ func (o *Ops) mountShare(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	mkdir := o.MkdirAll
+	if mkdir == nil {
+		mkdir = os.MkdirAll
+	}
 	for _, d := range []string{cur.BackupDir, cur.UploadsDir} {
-		if err := os.MkdirAll(d, 0o770); err != nil {
+		if err := mkdir(d, 0o770); err != nil {
 			return Result{OK: false, Message: "mounted, but could not make " + d + ": " + err.Error()}, nil
 		}
 	}

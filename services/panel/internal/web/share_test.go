@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,8 @@ func shareRig(t *testing.T) (*rig, *fakeShareMgr) {
 	r.srv.d.Share = f
 	r.srv.d.Ops.Share = f
 	r.srv.d.Ops.ShareConfig = r.st.Share
+	// The folders are under /mnt/omv, which a test run (not root) can't make.
+	r.srv.d.Ops.MkdirAll = func(string, os.FileMode) error { return nil }
 	return r, f
 }
 
