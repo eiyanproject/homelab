@@ -58,7 +58,7 @@ main() {
   plan="$work/plan.bin"
 
   cd "$root/tofu"
-  tofu init -input=false -lockfile=readonly >/dev/null || tofu init -input=false
+  tofu init -input=false -upgrade >/dev/null || tofu init -input=false -upgrade   # the newest provider
 
   if [[ -n "$forget" ]]; then
     # a module instance shows in the list as its resources: <addr>.<resource>

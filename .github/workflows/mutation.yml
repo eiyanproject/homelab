@@ -31,9 +31,7 @@ permissions:
   contents: read
 
 env:
-  CARGO_MUTANTS_VERSION: 27.1.0
-  MUTMUT_VERSION: 3.8.1
-  GREMLINS_VERSION: v0.6.0
+  GREMLINS_VERSION: latest
 
 jobs:
   mutation:
@@ -43,17 +41,17 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory || '.' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
 
       # ---- Rust: cargo-mutants ----
       - if: inputs.language == 'rust'
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
       - if: inputs.language == 'rust'
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@v2
         with:
-          tool: cargo-mutants@${{ env.CARGO_MUTANTS_VERSION }}
+          tool: cargo-mutants
       - name: cargo mutants
         if: inputs.language == 'rust'
         run: |
@@ -66,13 +64,13 @@ jobs:
 
       # ---- Python: mutmut ----
       - if: inputs.language == 'python'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.x"
       - name: mutmut
         if: inputs.language == 'python'
         run: |
-          pip install -q "mutmut==$MUTMUT_VERSION" pytest
+          pip install -q mutmut pytest
           if ls requirements*.txt >/dev/null 2>&1; then for f in requirements*.txt; do pip install -q -r "$f"; done
           elif [ -f pyproject.toml ]; then
             pip install -q ".[dev]" 2>/dev/null || pip install -q .
@@ -89,7 +87,7 @@ jobs:
 
       # ---- Go: gremlins ----
       - if: inputs.language == 'go'
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.working-directory || '.' }}/go.mod
       - name: gremlins

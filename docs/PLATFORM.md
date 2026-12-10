@@ -259,8 +259,11 @@ own backups, turn on OMV's own snapshots of the share (optional, in OMV).
 
 ## Update and roll back
 
-Versions are pinned in git (runner, GlitchTip by digest, Go, packages from
-Alpine). To update: change the pin, push, then from the host
+Nothing is pinned: every update run takes the newest of everything. The
+runner (the newest actions/runner release, checked against GitHub's SHA-256)
+on the newest `debian:stable-slim`, GlitchTip `latest`, Valkey, Postgres
+17.x (it stays on 17: a new major needs a data migration), Go, and the
+Alpine packages (`apk upgrade`). To update, from the host
 
 ```bash
 scripts/update-lxc.sh          # what is new on GitHub, what the role would change

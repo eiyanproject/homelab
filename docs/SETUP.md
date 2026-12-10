@@ -40,7 +40,7 @@ scripts/setup-host.sh          # plan
 scripts/setup-host.sh --yes
 ```
 
-It installs OpenTofu and Ansible (pinned), creates the Proxmox user
+It installs the newest OpenTofu and Ansible (and upgrades them on every run), creates the Proxmox user
 `homelab-tofu@pve` with its role and API token, generates the state
 passphrase, picks the Debian 13 template (downloading it on every node) and
 commits `tofu/site.auto.tfvars`.

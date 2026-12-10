@@ -2,10 +2,10 @@
 name = "sample"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["psycopg[binary]==3.3.9"]
+dependencies = ["psycopg[binary]"]
 
 [project.optional-dependencies]
-dev = ["testcontainers[postgres]==4.15.0"]
+dev = ["testcontainers[postgres]"]
 
 [build-system]
 requires = ["setuptools>=75"]

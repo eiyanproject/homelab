@@ -3,8 +3,9 @@
 # Ansible for the lab. Prints the plan and changes nothing until --yes. Each
 # step is skipped when already done.
 #
-#   1. OpenTofu, pinned, checksum-verified
-#   2. Ansible in /opt/homelab/venv, pinned, with the collections in ansible/requirements.yml
+#   1. OpenTofu, the newest release, checked against its SHA256SUMS
+#   2. Ansible in /opt/homelab/venv, the newest, with the newest collections
+#      in ansible/requirements.yml (upgraded on every --yes run)
 #   3. Proxmox user homelab-tofu@pve, role HomelabTofu, API token "tofu";
 #      its secret goes to /etc/homelab/secrets.env (mode 600), never to git
 #   4. The state passphrase (HOME-2), generated into the same file
@@ -16,15 +17,10 @@
 #   scripts/setup-host.sh --yes    # do it
 set -euo pipefail
 
-TOFU_VERSION=1.13.10
-TOFU_DEB_SHA256=7388eba23a42216eb43baf9dcfdb9c2029ecfe644f5395b13e76beb6546980fd
-ANSIBLE_CORE_VERSION=2.22.0
-PARAMIKO_VERSION=5.1.0
 VENV=/opt/homelab/venv
 GATEWAY=${GATEWAY:-192.168.0.1}
 TEMPLATE_PATTERN='debian-13-standard_.*_amd64\.tar\.zst'
-# Alpine for the platform box. The newest one offered; check in the plan that
-# its release is at least two weeks old before --yes (house rule).
+# Alpine for the platform box: the newest one offered.
 ALPINE_PATTERN='alpine-3\.[0-9]+-default_[0-9]+_amd64\.tar\.xz'
 
 main() {
@@ -57,11 +53,14 @@ for n in json.load(sys.stdin):
   [[ -n "$node_ip" ]] || die "could not read this node's address from pvesh get /cluster/status"
 
   have_tofu=$(tofu version 2>/dev/null | head -1 | awk '{print $2}' || true)
+  TOFU_VERSION=$(curl -fsS -m 15 https://api.github.com/repos/opentofu/opentofu/releases/latest |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))') ||
+    die "could not look up the newest OpenTofu release on GitHub"
   have_ansible=$("$VENV/bin/ansible" --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
-  pveum user list --output-format json | grep -q '"userid":"homelab-tofu@pve"' && user_ok=yes || user_ok=no
-  pveum role list --output-format json | grep -q '"roleid":"HomelabTofu"' && role_ok=yes || role_ok=no
+  grep -q '"userid":"homelab-tofu@pve"' <<<"$(pveum user list --output-format json)" && user_ok=yes || user_ok=no
+  grep -q '"roleid":"HomelabTofu"' <<<"$(pveum role list --output-format json)" && role_ok=yes || role_ok=no
   token_ok=no
-  if [[ $user_ok == yes ]] && pveum user token list homelab-tofu@pve --output-format json | grep -q '"tokenid":"tofu"'; then token_ok=yes; fi
+  if [[ $user_ok == yes ]] && grep -q '"tokenid":"tofu"' <<<"$(pveum user token list homelab-tofu@pve --output-format json)"; then token_ok=yes; fi
 
   local template
   template=$(pveam available --section system 2>/dev/null | awk '{print $2}' | grep -E "^${TEMPLATE_PATTERN}$" | sort -V | tail -1 || true)
@@ -82,7 +81,7 @@ for n in json.load(sys.stdin):
   echo
   echo "  node        $node ($node_ip)"
   echo "  OpenTofu    ${have_tofu:-none} -> v$TOFU_VERSION"
-  echo "  Ansible     ${have_ansible:-none} -> ansible-core $ANSIBLE_CORE_VERSION in $VENV"
+  echo "  Ansible     ${have_ansible:-none} -> the newest ansible-core in $VENV"
   echo "  PVE user    homelab-tofu@pve: $user_ok, role HomelabTofu: $role_ok, token tofu: $token_ok"
   echo "  secrets     $HOMELAB_SECRETS: PVE_API_TOKEN $(has_secret PVE_API_TOKEN && echo set || echo 'to create'), TOFU_STATE_PASSPHRASE $(has_secret TOFU_STATE_PASSPHRASE && echo set || echo 'to create')"
   echo "  templates   $template, $alpine on: $nodes"
@@ -93,23 +92,28 @@ for n in json.load(sys.stdin):
   # ---- 1. OpenTofu ----
   if [[ "$have_tofu" != "v$TOFU_VERSION" ]]; then
     say "installing OpenTofu $TOFU_VERSION"
-    local deb; deb=$(mktemp --suffix=.deb)
-    curl -fsSL -o "$deb" "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_amd64.deb"
-    echo "$TOFU_DEB_SHA256  $deb" | sha256sum -c --quiet - || die "OpenTofu download failed its checksum"
-    dpkg -i "$deb" >/dev/null
-    rm -f "$deb"
+    local dir url sum
+    dir=$(mktemp -d)
+    url="https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}"
+    curl -fsSL -o "$dir/tofu_${TOFU_VERSION}_amd64.deb" "$url/tofu_${TOFU_VERSION}_amd64.deb"
+    curl -fsSL -o "$dir/SHA256SUMS" "$url/tofu_${TOFU_VERSION}_SHA256SUMS"
+    sum=$(grep " tofu_${TOFU_VERSION}_amd64.deb\$" "$dir/SHA256SUMS" | awk '{print $1}')
+    [[ -n "$sum" ]] || die "the OpenTofu release lists no checksum for its .deb"
+    echo "$sum  $dir/tofu_${TOFU_VERSION}_amd64.deb" | sha256sum -c --quiet - || die "OpenTofu download failed its checksum"
+    dpkg -i "$dir/tofu_${TOFU_VERSION}_amd64.deb" >/dev/null
+    rm -rf "$dir"
   fi
 
   # ---- 2. Ansible ----
-  if [[ "$have_ansible" != "$ANSIBLE_CORE_VERSION" ]]; then
-    say "installing ansible-core $ANSIBLE_CORE_VERSION"
+  say "the newest ansible-core and paramiko"
+  if [[ ! -x "$VENV/bin/pip" ]]; then
     command -v python3 >/dev/null || apt-get install -y -qq python3
     python3 -c 'import venv, ensurepip' 2>/dev/null || apt-get install -y -qq python3-venv >/dev/null
     python3 -m venv "$VENV"
-    "$VENV/bin/pip" install -q "ansible-core==$ANSIBLE_CORE_VERSION" "paramiko==$PARAMIKO_VERSION"
   fi
-  say "Ansible collections"
-  "$VENV/bin/ansible-galaxy" collection install -r "$root/ansible/requirements.yml" -p /opt/homelab/collections >/dev/null
+  "$VENV/bin/pip" install -q --upgrade pip ansible-core paramiko
+  say "the newest Ansible collections"
+  "$VENV/bin/ansible-galaxy" collection install --upgrade -r "$root/ansible/requirements.yml" -p /opt/homelab/collections >/dev/null
   echo "  installed to /opt/homelab/collections"
 
   # ---- 3. Proxmox user, role, token ----
@@ -150,7 +154,7 @@ for n in json.load(sys.stdin):
   local n t
   for n in $nodes; do
     for t in "$template" "$alpine"; do
-      if pvesh get "/nodes/$n/storage/local/content" --content vztmpl --output-format json | grep -q "$t"; then
+      if grep -q "$t" <<<"$(pvesh get "/nodes/$n/storage/local/content" --content vztmpl --output-format json)"; then
         echo "  $t present on $n"
       else
         say "downloading $t on $n"

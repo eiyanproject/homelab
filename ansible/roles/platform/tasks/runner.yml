@@ -20,15 +20,37 @@
     - { name: entrypoint.sh, mode: "0755" }
   register: platform_runner_context
 
-- name: Runner image
+- name: Newest actions/runner release
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/actions/runner/releases/latest
+    headers:
+      Accept: application/vnd.github+json
+    return_content: true
+  register: platform_runner_release
+  check_mode: false
+
+- name: Its version and SHA-256 (from GitHub's own asset digest)
+  ansible.builtin.set_fact:
+    platform_runner_version: "{{ platform_runner_release.json.tag_name | regex_replace('^v', '') }}"
+    platform_runner_sha256: >-
+      {{ (platform_runner_release.json.assets
+          | selectattr('name', 'equalto', 'actions-runner-linux-x64-' ~ (platform_runner_release.json.tag_name | regex_replace('^v', '')) ~ '.tar.gz')
+          | first).digest | regex_replace('^sha256:', '') }}
+
+- name: Runner image (newest runner and Debian; layers reused when nothing changed)
   community.docker.docker_image_build:
     name: "{{ platform_runner_image.split(':')[0] }}"
-    tag: "{{ platform_runner_version }}"
+    tag: latest
     path: /opt/gh-runner/build
+    pull: true
     args:
       RUNNER_VERSION: "{{ platform_runner_version }}"
-    rebuild: "{{ 'always' if platform_runner_context.changed else 'never' }}"
-  notify: Restart runners
+      RUNNER_SHA256: "{{ platform_runner_sha256 }}"
+    labels:
+      homelab.runner-version: "{{ platform_runner_version }}"
+    rebuild: always
+  # No restart: each job starts a fresh container from this tag, so the next
+  # job already runs the new image.
 
 # One OpenRC service per repo, gh-runner.<owner>__<repo>: a symlink to this
 # script, made by the panel from its repo list.

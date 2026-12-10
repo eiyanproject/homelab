@@ -1,20 +1,24 @@
 # The GitHub Actions runner image for the self-hosted runner LXC (HOME-12).
 # One container per job: the runner registers --ephemeral, takes one job, and
 # the container is removed (docker run --rm); systemd starts a fresh one.
-FROM debian:trixie-slim
+# The newest Debian stable; Ansible builds with --pull, so each update gets
+# its current patches.
+FROM debian:stable-slim
 
 # The nightly CI clean-up never removes an image labelled homelab.keep=1.
 LABEL homelab.keep="1"
 
-ARG RUNNER_VERSION=2.338.2
-ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+# Given by Ansible: the newest release and its SHA-256 from GitHub.
+ARG RUNNER_VERSION
+ARG RUNNER_SHA256
 
 ENV DEBIAN_FRONTEND=noninteractive \
     RUNNER_ALLOW_RUNASROOT=0
 
 # Docker CLI only (the daemon is the LXC's, through the mounted socket), and
 # what setup-* actions and builds commonly need.
-RUN apt-get update -qq \
+RUN test -n "$RUNNER_VERSION" && test -n "$RUNNER_SHA256" \
+ && apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
       ca-certificates curl git jq unzip zip xz-utils sudo \
       build-essential pkg-config libssl-dev \

@@ -15,7 +15,7 @@ on:
   workflow_call:
     inputs:
       working-directory: { type: string, default: "." }
-      python-version: { type: string, default: "3.13" }
+      python-version: { type: string, default: "3.x" }
       package: { type: string, default: ".", description: "What --cov measures" }
       coverage-min: { type: number, default: 0 }
       install-command: { type: string, default: "", description: "Default: requirements*.txt, else pip install -e .[dev] or ." }
@@ -34,12 +34,6 @@ permissions:
   contents: read
 
 env:
-  RUFF_VERSION: 0.17.6
-  MYPY_VERSION: 2.4.1
-  PYTEST_VERSION: 9.2.0
-  PYTEST_COV_VERSION: 7.1.0
-  PIP_AUDIT_VERSION: 2.10.1
-  SEMGREP_VERSION: 1.187.0
 
 jobs:
   python:
@@ -48,14 +42,14 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory || '.' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: ${{ inputs.python-version || '3.13' }}
+          python-version: ${{ inputs.python-version || '3.x' }}
       - name: Tools
         run: |
           python -m pip install -q --upgrade pip
-          pip install -q "ruff==$RUFF_VERSION" "mypy==$MYPY_VERSION" "pytest==$PYTEST_VERSION" "pytest-cov==$PYTEST_COV_VERSION"
+          pip install -q ruff mypy pytest pytest-cov
       - name: Format
         run: ruff format --check .
       - name: Lint
@@ -83,7 +77,7 @@ jobs:
         run: eval "$CMD"
       - name: Dependency audit
         run: |
-          pip install -q "pip-audit==$PIP_AUDIT_VERSION"
+          pip install -q pip-audit
           if ls requirements*.txt >/dev/null 2>&1; then
             for f in requirements*.txt; do pip-audit --progress-spinner off -r "$f"; done
           else
@@ -91,5 +85,5 @@ jobs:
           fi
       - name: Semgrep
         run: |
-          pip install -q "semgrep==$SEMGREP_VERSION"
+          pip install -q semgrep
           semgrep scan --config p/default --metrics=off --error .

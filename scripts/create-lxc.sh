@@ -173,7 +173,7 @@ main() {
   fi
   # Again on every run, so a run that stopped half-way is finished.
   ensure_firewall "$node"
-  if ! run_on "$node" pct status "$CTID" | grep -q running; then
+  if ! grep -q running <<<"$(run_on "$node" pct status "$CTID")"; then
     run_on "$node" pct start "$CTID"
   fi
   wait_network "$node"

@@ -46,7 +46,7 @@ main() {
   mkdir -p "$TF_PLUGIN_CACHE_DIR"
 
   cd "$root/tofu"
-  tofu init -input=false -lockfile=readonly >/dev/null
+  tofu init -input=false >/dev/null
   local managed
   managed=$(tofu state list 2>/dev/null | sed -nE 's/^proxmox_virtual_environment_(container\.ct|vm\.vm)_([0-9]+)$/\2/p' | sort -u)
   # New guests made by modules/lxc, and those a host script makes

@@ -12,7 +12,7 @@ def test_count_rows_against_real_postgres() -> None:
     from sample.db import count_rows
 
     with (
-        PostgresContainer("postgres:17.12-alpine", driver=None) as pg,
+        PostgresContainer("postgres:alpine", driver=None) as pg,
         psycopg.connect(pg.get_connection_url()) as conn,
     ):
         with conn.cursor() as cur:

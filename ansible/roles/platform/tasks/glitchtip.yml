@@ -51,6 +51,11 @@
     mode: "0644"
   notify: Restart glitchtip
 
+- name: Newest GlitchTip, Postgres 17.x and Valkey images
+  community.docker.docker_compose_v2_pull:
+    project_src: /opt/glitchtip
+  notify: Restart glitchtip
+
 - name: GlitchTip service
   ansible.builtin.template:
     src: glitchtip.initd.j2

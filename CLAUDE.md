@@ -24,10 +24,15 @@ has the shape; docs/ has the runbooks.
 - **Every address, key, token and webhook is listed in `docs/ENDPOINTS.md`**:
   what it is for and where the value lives, never the value. Update it in
   the same change.
-- **Pinned versions, at least two weeks old** when chosen: OpenTofu, the
-  provider, collections, images (GlitchTip also by digest), tools in the
-  workflows. Third-party actions are pinned by full commit SHA with the tag in
-  a comment.
+- **Always the latest version, never a pin** (the owner's rule, for
+  everything): images by their latest/stable tag (or a floating major or
+  branch tag such as `debian:stable-slim`), OpenTofu and the provider with no
+  version constraint and no lock file, collections and pip/npm tools
+  unversioned, Actions by the publisher's major tag (`@v7`). Downloads come
+  from the official publisher and are checked against the publisher's own
+  SHA-256 where it gives one. The one exception: Postgres stays on its major
+  (`postgres:17-alpine`), because a new major cannot open the old data until
+  it is migrated.
 - **Nothing opens a port to the internet.** Public hostnames go Cloudflare
   Access -> tunnel -> OCI Caddy, with Access over the whole hostname. The
   runner dials out to GitHub; nothing reaches in.
@@ -50,8 +55,8 @@ has the shape; docs/ has the runbooks.
 - The platform panel owns its settings (SQLite on the box); Ansible only
   installs and never writes a setting the panel renders.
 - The panel (`services/panel`, Go): the owner's PC has a broken local Go, so
-  run gofmt, vet, tests and golangci-lint in Docker (`golang:1.26`,
-  `golangci/golangci-lint:v2.15.0`).
+  run gofmt, vet, tests and golangci-lint in Docker (`golang:latest`,
+  `golangci/golangci-lint:latest`).
 
 ## Tests
 

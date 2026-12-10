@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       working-directory: { type: string, default: "." }
-      node-version: { type: string, default: "22" }
+      node-version: { type: string, default: "lts/*" }
       test-command: { type: string, default: "npm test --if-present" }
       playwright: { type: boolean, default: false, description: "Run npx playwright test (the config's webServer starts the app)" }
       audit-level: { type: string, default: "high" }
@@ -29,7 +29,6 @@ permissions:
   contents: read
 
 env:
-  SEMGREP_VERSION: 1.187.0
 
 jobs:
   typescript:
@@ -38,14 +37,12 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory || '.' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: ${{ inputs.node-version || '22' }}
-          cache: npm
-          cache-dependency-path: ${{ inputs.working-directory || '.' }}/package-lock.json
-      - name: Install
-        run: npm ci
+          node-version: ${{ inputs.node-version || 'lts/*' }}
+      - name: Install (the newest versions; a lock file, if the repo keeps one, is followed)
+        run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
       - name: Lint
         run: npx --no-install eslint .
       - name: Types
@@ -65,10 +62,10 @@ jobs:
         env:
           LEVEL: ${{ inputs.audit-level || 'high' }}
         run: npm audit --audit-level="$LEVEL"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.x"
       - name: Semgrep
         run: |
-          pip install -q "semgrep==$SEMGREP_VERSION"
+          pip install -q semgrep
           semgrep scan --config p/default --metrics=off --error .

@@ -16,7 +16,9 @@ x-part: &part
 services:
   postgres:
     <<: *part
-    image: postgres:17.12-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+    # The newest 17.x. Not "latest": a new Postgres major cannot open the old
+    # data folder until it is migrated (pg_upgrade or dump/restore).
+    image: postgres:17-alpine
     env_file: ${GLITCHTIP_ENV:-/etc/glitchtip/env}
     volumes:
       - ${GLITCHTIP_DATA:-/srv/glitchtip}/postgres:/var/lib/postgresql/data
@@ -30,14 +32,14 @@ services:
 
   valkey:
     <<: *part
-    image: valkey/valkey:8.0.14-alpine@sha256:2709923c2c861ce9a19198b55af0c702b57652484d33ffd3e51769d12b7090ef
+    image: valkey/valkey:alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
     restart: unless-stopped
     mem_limit: 64m
 
   web:
     <<: *part
-    image: glitchtip/glitchtip:7.0.0@sha256:c245745b4179667da3aebd73fb8d4f1fd918f7d68ba07d1fd73ea688933b6e01
+    image: glitchtip/glitchtip:latest
     env_file: ${GLITCHTIP_ENV:-/etc/glitchtip/env}
     depends_on:
       postgres:

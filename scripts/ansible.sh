@@ -69,7 +69,7 @@ main() {
   local work; work=$(mktemp -d "${HOMELAB_RUN:-/run}/homelab-ansible.XXXXXX")
   # shellcheck disable=SC2064 # expand now: the variable is local to main, gone by EXIT
   trap "rm -rf '$work'" EXIT
-  (cd "$root/tofu" && tofu init -input=false -lockfile=readonly >/dev/null && tofu output -json guests) > "$work/guests.json"
+  (cd "$root/tofu" && tofu init -input=false >/dev/null && tofu output -json guests) > "$work/guests.json"
   pvesh get /cluster/status --output-format json > "$work/cluster.json"
   mkdir -p "$root/ansible/inventory"
   python3 "$here/gen-inventory.py" "$work/guests.json" "$work/cluster.json" > "$root/ansible/inventory/hosts.yml"
