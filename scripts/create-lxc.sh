@@ -175,7 +175,7 @@ main() {
     read -rsp "  Again: " pw2; echo
     [[ "$pw" == "$pw2" ]] || die "the two passwords differ - run it again"
     [[ ${#pw} -ge 12 ]] || die "the password needs 12 characters or more"
-    printf '%s\n' "$pw" | run_on "$node" pct exec "$CTID" -- platform-panel adduser
+    printf '%s\n' "$pw" | run_on "$node" pct exec "$CTID" -- /usr/local/bin/platform-panel adduser
     unset pw pw2
     echo "  Add that key to your authenticator app now: it is not shown again."
   fi
@@ -185,7 +185,7 @@ main() {
     # A key an interrupted run made was never saved, so replace it.
     run_on "$node" pct exec "$CTID" -- sqlite3 "$DB" "DELETE FROM api_keys WHERE name = 'host-timer';"
     local tok
-    tok=$(run_on "$node" pct exec "$CTID" -- platform-panel addkey --name host-timer --actions runner_repos | tail -n 1)
+    tok=$(run_on "$node" pct exec "$CTID" -- /usr/local/bin/platform-panel addkey --name host-timer --actions runner_repos | tail -n 1)
     [[ "$tok" =~ ^pk_[A-Za-z0-9_-]{40,}$ ]] || die "platform-panel addkey printed no key"
     set_secret PLATFORM_READ_KEY "$tok"
     unset tok
