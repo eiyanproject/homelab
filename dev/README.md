@@ -59,3 +59,7 @@ the mock sign-in and the API key; the Fixture vault (links, an image, a code
 block, a comment, a folder note), a rename that keeps the page, a delete; the
 real vaults (17, 1,137 pages, first sync 4 min 48 s, then under a second);
 the low-disk path that removes the old Outline image before pulling; dev exec.
+2026-12-12: `scripts/wiki-pair.sh` against a stand-in hub Syncthing in the box
+(pct and pvesh replaced by stand-ins): both sides paired, two folders and a
+later third arrive receive-only in /srv/vaults and become Outline
+collections; a rerun changes nothing.

@@ -37,9 +37,10 @@ Done:
 
 ## Wiki box (docs/WIKI.md)
 
-- [ ] On eiyan: `create-lxc.sh wiki --yes`.
-- [ ] Syncthing on CT 118: GUI password; add the hub (CT 107) as a device.
-      On CT 107: accept `wiki`, share the vaults.
+- [x] On eiyan: `create-lxc.sh wiki --yes` (CT 118 up, 2026-12-11).
+- [ ] On eiyan: `create-lxc.sh wiki --yes` again for step 4 (pairs Syncthing
+      with CT 107, shares the vaults, 15-minute timer; asks for CT 107's API key).
+- [ ] Syncthing on CT 118: GUI password.
 - [ ] Register wiki-sync (`192.168.0.118:8090`) on both mon LXCs.
 - [ ] Later (HOME-22): Cloudflare Access apps, tunnel route, OCI Caddy block,
       `/etc/wiki/oidc.env`, first sign-in, `wiki-sync setkey`.

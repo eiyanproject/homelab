@@ -16,6 +16,7 @@ that adds, moves or removes one.
 | `192.168.0.118:3000` | CT 118 `wiki`: Outline (web, API `/api/`, `/_health`). LAN only, for the OCI Caddy (via Tailscale) and wiki-sync; its only sign-in works at the public hostname | `scripts/create-wiki.sh`, `tofu/host-guests.tf`, `services/wiki/compose.yaml` |
 | `192.168.0.118:8090` | CT 118 `wiki`: wiki-sync (status page, `/healthz`, `/readyz`, `/metrics`, `POST /api/v1/sync`, dev exec), LAN only | `ansible/roles/wiki` |
 | `192.168.0.118:8384`, `:22000` | CT 118 `wiki`: Syncthing GUI/API, and the port the hub (CT 107, `192.168.0.36`) syncs the vaults in on | `services/wiki/compose.yaml`, `scripts/create-wiki.sh` (firewall) |
+| `192.168.0.36:8384` | CT 107, the vault hub's Syncthing REST API: `scripts/wiki-pair.sh` (timer on eiyan) adds the wiki box and shares every folder with it | `scripts/wiki-pair.sh` (`HUB_SYNCTHING_URL`) |
 | `https://wiki.eiyanproject.com` | The wiki's public hostname: Cloudflare Access -> tunnel -> OCI Caddy -> `192.168.0.118:3000`. **Not set up yet** (docs/WIKI.md) | Cloudflare dashboard, OCI Caddy; `wiki_url` in `ansible/roles/wiki/defaults` |
 | `192.168.0.199` | CT 199 `tofu-throwaway`, exists only while testing the LXC module (eiyan) | `tofu/guests.tf` (`-var throwaway=true`) |
 | `192.168.0.201`, `192.168.0.200` | mon-eiyan / mon-eiyan2: VictoriaLogs syslog `:29514` (each node's guests ship to their own node) and VictoriaMetrics `:8428` (the platform backup's freshness is pushed to both) | `scripts/gen-inventory.py`, `ansible/roles/platform` (`ops.DefaultPaths` in the panel) |
@@ -41,6 +42,7 @@ that adds, moves or removes one.
 | Outline `SECRET_KEY`, `UTILS_SECRET`, `POSTGRES_PASSWORD` | Outline's session/signing secrets and its database password | CT 118 `/etc/wiki/env` (mode 600), generated there by the Ansible role, never leaves the container |
 | Outline OIDC client ID and secret | Outline's login through Cloudflare Access (SaaS OIDC app). **Not set up yet** | Cloudflare Zero Trust -> the Access app; CT 118 `/etc/wiki/oidc.env` (mode 600) |
 | Outline API key (wiki-sync) | The owner's Outline API key wiki-sync writes pages with | CT 118 `/etc/wiki-sync/api-key` (mode 600), saved with `wiki-sync setkey`; Outline -> Settings -> API |
+| `HUB_SYNCTHING_API_KEY` | CT 107's Syncthing API key: `scripts/wiki-pair.sh` pairs the wiki box and shares the vaults with it (header `X-API-Key`, never on a command line) | `/etc/homelab/secrets.env` on eiyan (asked for once by `create-lxc.sh wiki`); CT 107's GUI -> Settings -> General |
 | Syncthing device keys (CT 118) | Syncthing's own identity on the wiki box | CT 118 `/srv/wiki/syncthing/config` |
 | Claude's wiki dev key (development only) | Bearer key for wiki-sync's `POST /api/v1/dev/exec` (commands as root on CT 118) while `wiki_dev_exec` is on; turned off in the security phase | CT 118 `/etc/wiki-sync/dev-key` (mode 600, made by the role); the owner's PC `homelab/.dev-wiki-key` (git-ignored) |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |

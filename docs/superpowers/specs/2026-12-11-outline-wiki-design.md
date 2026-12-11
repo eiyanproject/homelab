@@ -127,6 +127,11 @@ an Access session `curl -sI https://wiki.eiyanproject.com/` answers `302` to
 
 ### Syncthing on the CT
 
+- Changed 2026-12-12 (owner: "automatically, like my other stuff"):
+  `scripts/wiki-pair.sh` on eiyan, every 15 minutes, pairs both sides and
+  shares every CT 107 folder with the wiki box through CT 107's REST API
+  (its key in eiyan's secrets.env). No introducer: the wiki box needs only
+  the hub, not the hub's other devices. The original by-hand design:
 - CT 107 is added as a device, **introducer + auto-accept folders**, so every
   vault it shares (and any new vault later) lands under `/srv/vaults/<vault>`
   as **receive-only** (Syncthing's default folder settings on the CT set
@@ -206,7 +211,8 @@ addresses, OIDC client secret, Outline API key, Syncthing API key, dev key),
    (the same Caddy -> Tailscale -> LAN path n8n uses).
 2. `create-lxc.sh wiki --yes` on eiyan; paste the OIDC client ID/secret when
    it asks (hidden prompt).
-3. CT 107: accept the new device, share the vaults.
+3. CT 107: accept the new device, share the vaults (now automatic,
+   `scripts/wiki-pair.sh`).
 4. Sign in once at the public URL, make an API key, `wiki-sync setkey`.
 
 ## Left to the builder

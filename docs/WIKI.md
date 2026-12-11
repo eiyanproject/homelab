@@ -42,22 +42,31 @@ On **eiyan**, as root (`create-lxc.sh wiki` hands over to `scripts/create-wiki.s
 /home/scripts/homelab/scripts/create-lxc.sh wiki --yes
 ```
 
-It makes the CT with `pct create`, sets its firewall, installs it with Ansible (a snapshot first) and
-waits for wiki-sync. Run it again after a failure: done steps are skipped.
+It makes the CT with `pct create`, sets its firewall, installs it with Ansible
+(a snapshot first), waits for wiki-sync, then pairs Syncthing with the hub
+(below). Run it again after a failure: done steps are skipped. The first time
+it asks for **CT 107's Syncthing API key** (CT 107's GUI
+`http://192.168.0.36:8384` -> Actions -> Settings -> General -> API Key); it
+is kept in `/etc/homelab/secrets.env` on eiyan as `HUB_SYNCTHING_API_KEY`.
+
+**The vaults from the hub, automatically:** `scripts/wiki-pair.sh` adds each
+Syncthing to the other (the hub as `hub`, auto-accept; the wiki box as
+`wiki` on the hub) and shares **every folder CT 107 holds** with the wiki
+box. They arrive receive-only in `/srv/vaults/<folder>`, and wiki-sync puts
+them in Outline. The timer `homelab-wiki-pair.timer` on eiyan runs it every
+15 minutes, so a vault added to CT 107 is in the wiki within about 15 minutes
+plus a sync. It only adds - it never unshares a folder or removes a device.
+`systemctl list-timers homelab-wiki-pair.timer`; `journalctl -u
+homelab-wiki-pair` shows what it shared; `scripts/wiki-pair.sh` alone prints
+what it would do.
 
 Then by hand:
 
 1. **Syncthing** at `http://192.168.0.118:8384`: set a GUI user and password
-   (Actions -> Settings -> GUI). Add the hub as a device: its device ID from
-   CT 107's Syncthing (`192.168.0.36:8384`, Actions -> Show ID), address
-   `tcp://192.168.0.36:22000`. New folders from any device are accepted
-   automatically, receive-only, into `/srv/vaults/<vault>` (the role sets
-   that).
-2. On **CT 107's** Syncthing: accept the new device `wiki`, then share each
-   vault folder with it (Edit folder -> Sharing). They arrive within a minute.
-3. Register wiki-sync with monitoring on **both** mon LXCs (homelab-monitoring
+   (Actions -> Settings -> GUI).
+2. Register wiki-sync with monitoring on **both** mon LXCs (homelab-monitoring
    `scripts/register-service.sh`, target `192.168.0.118:8090`).
-4. Claude's dev key, while developing: `pct exec 118 -- wiki-sync devkey`
+3. Claude's dev key, while developing: `pct exec 118 -- wiki-sync devkey`
    into `homelab/.dev-wiki-key` on the PC (git-ignored).
 
 Until the login below exists, Outline has no way to sign in, so there is no

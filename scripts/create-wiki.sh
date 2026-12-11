@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates and sets up the wiki box: CT 118 on eiyan, Outline + Postgres +
 # Valkey + Syncthing in Docker and wiki-sync on :8090 (docs/WIKI.md). One
-# command for the whole install: OpenTofu makes the CT, Ansible installs it.
+# command for the whole install: pct makes the CT, Ansible installs it.
 # Each step is skipped when it is already done, so after a failure run it
 # again and it carries on from where it stopped.
 #
@@ -20,9 +20,12 @@
 #                    the CT firewall, then a refresh-only OpenTofu apply so the
 #                    inventory lists it
 #   3 install        scripts/ansible.sh wiki (a snapshot first), then wiki-sync answers
+#   4 vaults         scripts/wiki-pair.sh --install-timer: pairs the wiki's Syncthing
+#                    with the hub (CT 107) and shares every hub folder with it,
+#                    now and every 15 minutes (asks once for the hub's API key)
 #
-# By hand afterwards (docs/WIKI.md): the vaults from the hub (CT 107), and -
-# later - Cloudflare Access as Outline's login and the Outline API key.
+# By hand afterwards (docs/WIKI.md): later, Cloudflare Access as Outline's
+# login and the Outline API key.
 #
 # Updating later: scripts/update-lxc.sh wiki.
 set -euo pipefail
@@ -49,7 +52,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
@@ -59,11 +62,12 @@ main() {
   load_secrets
 
   # ---- what is there (read-only) ----
-  local push=no tools=no node installed=no key=no free_gb=""
+  local push=no tools=no node installed=no key=no paired=no free_gb=""
   if command -v tofu >/dev/null && [[ -x "$OPT/venv/bin/ansible-playbook" ]] &&
      has_secret PVE_API_TOKEN && has_secret TOFU_STATE_PASSPHRASE &&
      grep -qs '^alpine_template' "$root/tofu/site.auto.tfvars"; then tools=yes; fi
   can_push "$root" && push=yes
+  systemctl is-enabled homelab-wiki-pair.timer >/dev/null 2>&1 && paired=yes
   node=$(ct_node "$CTID")
   if [[ -n "$node" ]]; then
     run_on "$node" pct exec "$CTID" -- test -x /usr/local/bin/wiki-sync 2>/dev/null && installed=yes
@@ -80,6 +84,7 @@ main() {
   if [[ -n "$node" ]]; then row "2 CT $CTID" yes ""
   else row "2 CT $CTID" no "pct create on $NEW_NODE (${free_gb:-?} GB free on $ROOTFS, needs $NEED_GB)"; fi
   row "3 installed" "$installed" "ansible.sh wiki --yes (runs every time: snapshot, then only what changed)"
+  row "4 vaults from the hub (every 15 min)" "$paired" "wiki-pair.sh --install-timer$(has_secret HUB_SYNCTHING_API_KEY || echo "; asks for CT 107's Syncthing API key")"
   row "  Outline API key (later)" "$key" "after Cloudflare: sign in, Settings -> API, then wiki-sync setkey (docs/WIKI.md)"
 
   if [[ $confirm != yes ]]; then
@@ -93,18 +98,18 @@ main() {
   fi
 
   if [[ $push == no ]]; then
-    say "0/3 push access"
+    say "0/4 push access"
     setup_deploy_key "$root"
   fi
 
   if [[ $tools == no ]]; then
-    say "1/3 host tools"
+    say "1/4 host tools"
     "$steps/setup-host.sh" --yes
     load_secrets
   fi
 
   if [[ -z "$node" ]]; then
-    say "2/3 the CT"
+    say "2/4 the CT"
     [[ -z "$free_gb" || "$free_gb" -ge "$NEED_GB" ]] ||
       die "$ROOTFS on $NEW_NODE has $free_gb GB free; CT $CTID needs $NEED_GB"
     # An earlier OpenTofu attempt (before 2026-12-12) may have left it in the state.
@@ -121,17 +126,26 @@ main() {
   grep -q running <<<"$(run_on "$node" pct status "$CTID")" || run_on "$node" pct start "$CTID"
   wait_network "$node"
 
-  say "3/3 install"
+  say "3/4 install"
   "$steps/ansible.sh" "$GUEST" --yes
   wait_for "wiki-sync ($SYNC/healthz)" 180 curl -fsS -m 3 -o /dev/null "$SYNC/healthz"
+
+  if [[ $paired == no ]]; then
+    say "4/4 vaults from the hub"
+    if ! has_secret HUB_SYNCTHING_API_KEY; then
+      echo "  CT 107's Syncthing API key: its GUI (http://192.168.0.36:8384) ->"
+      echo "  Actions -> Settings -> General -> API Key. Kept in $HOMELAB_SECRETS only."
+      ask_secret HUB_SYNCTHING_API_KEY "hub Syncthing API key"
+      load_secrets
+    fi
+    "$steps/wiki-pair.sh" --install-timer --yes
+  fi
 
   say "done - the wiki box is up: wiki-sync $SYNC, Outline http://$IP:3000, Syncthing http://$IP:8384"
   cat <<NEXT
 
   Still by hand (docs/WIKI.md):
-    - Syncthing (http://$IP:8384): set a GUI password; add the hub (CT 107)
-      as a device. On CT 107: accept the new device and share the vaults
-      with it. They arrive read-only in /srv/vaults.
+    - Syncthing (http://$IP:8384): set a GUI password.
     - Later, Cloudflare: the Access apps, the tunnel route and the OCI Caddy
       block, then the OIDC settings, the first sign-in and the Outline API
       key (wiki-sync setkey). Until then wiki-sync waits and /readyz says so.
