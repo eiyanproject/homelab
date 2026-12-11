@@ -1,0 +1,196 @@
+---
+# Docker exactly as on the platform box (cgroup delegation, syslog logs).
+- name: Docker
+  ansible.builtin.include_role:
+    name: platform
+    tasks_from: docker
+    handlers_from: main
+
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.owner | default(omit) }}"
+  loop:
+    - { path: /opt/wiki, mode: "0755" }
+    - { path: /opt/wiki/build, mode: "0755" }
+    - { path: /opt/wiki/sync-src, mode: "0755" }
+    - { path: /etc/wiki, mode: "0700" }
+    - { path: /etc/wiki-sync, mode: "0700" }
+    - { path: /var/lib/wiki-sync, mode: "0700" }
+    - { path: /srv/wiki/postgres, mode: "0700" }
+    # Outline runs as uid 1001 (nodejs) in its image.
+    - { path: /srv/wiki/outline, mode: "0755", owner: "1001" }
+    - { path: /srv/wiki/syncthing, mode: "0700" }
+    - { path: /srv/vaults, mode: "0755" }
+
+# Secrets are made here, in the container, once; they never leave it.
+- name: Secrets (first run only)
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    pw=$(openssl rand -hex 24)
+    cat > /etc/wiki/env <<ENV
+    POSTGRES_USER=outline
+    POSTGRES_DB=outline
+    POSTGRES_PASSWORD=$pw
+    DATABASE_URL=postgres://outline:$pw@postgres:5432/outline
+    SECRET_KEY=$(openssl rand -hex 32)
+    UTILS_SECRET=$(openssl rand -hex 32)
+    ENV
+  args:
+    creates: /etc/wiki/env
+    executable: /bin/bash
+
+- name: Outline settings (not secret)
+  ansible.builtin.blockinfile:
+    path: /etc/wiki/env
+    marker: "# {mark} settings managed by Ansible (eiyanproject/homelab)"
+    block: |
+      NODE_ENV=production
+      URL={{ wiki_url }}
+      PORT=3000
+      FORCE_HTTPS=false
+      PGSSLMODE=disable
+      REDIS_URL=redis://valkey:6379
+      FILE_STORAGE=local
+      FILE_STORAGE_LOCAL_ROOT_DIR=/var/lib/outline/data
+      DEFAULT_LANGUAGE=en_US
+      ENABLE_UPDATES=false
+      # One owner behind Cloudflare Access; the sync's first run writes
+      # ~1,000 pages in a minute, which the limiter would refuse.
+      RATE_LIMITER_ENABLED=false
+  notify: Restart wiki
+
+- name: Compose file
+  ansible.builtin.copy:
+    src: "{{ wiki_repo_root }}/services/wiki/compose.yaml"
+    dest: /opt/wiki/compose.yaml
+    mode: "0644"
+  notify: Restart wiki
+
+# The disk is 6 GB and Outline's image is ~1.5 GB: with little room left the
+# old image goes first (Outline is down for the pull; the vaults lose nothing).
+- name: Room for a new Outline image
+  ansible.builtin.shell: |
+    set -euo pipefail
+    free=$(df -Pm /var/lib/docker | awk 'NR == 2 {print $4}')
+    if [ "$free" -ge {{ wiki_pull_room_mb }} ] || ! docker image inspect outlinewiki/outline:latest >/dev/null 2>&1; then
+      echo "room: ${free} MB free"; exit 0
+    fi
+    docker compose --project-directory /opt/wiki -f /opt/wiki/compose.yaml rm -s -f outline
+    docker image rm outlinewiki/outline:latest
+    echo "removed the old Outline image (${free} MB free before)"
+  args:
+    executable: /bin/bash
+  register: wiki_room
+  changed_when: "'removed' in wiki_room.stdout"
+  when: not ansible_check_mode
+
+- name: Newest Outline, Postgres 17.x, Valkey and Syncthing images
+  community.docker.docker_compose_v2_pull:
+    project_src: /opt/wiki
+  notify: Restart wiki
+
+- name: Wiki service
+  ansible.builtin.template:
+    src: wiki.initd.j2
+    dest: /etc/init.d/wiki
+    mode: "0755"
+  notify: Restart wiki
+
+- name: Wiki running
+  ansible.builtin.service:
+    name: wiki
+    enabled: true
+    state: started
+
+- name: Apply a wiki change now
+  ansible.builtin.meta: flush_handlers
+
+# Folders the hub shares land under /srv/vaults, receive-only, and a device
+# added later auto-accepts them (docs/WIKI.md). Set through Syncthing's own
+# CLI, so it is right whatever the GUI changed.
+- name: Syncthing defaults (receive-only into /srv/vaults)
+  ansible.builtin.shell: |
+    set -eu
+    # STGUIADDRESS (compose) would make the CLI ask for an API key as well.
+    st() {
+      docker compose --project-directory /opt/wiki -f /opt/wiki/compose.yaml exec -T syncthing \
+        env -u STGUIADDRESS syncthing cli --home /var/syncthing/config "$@"
+    }
+    i=0
+    until st show version >/dev/null 2>&1; do
+      i=$((i + 1)); [ "$i" -lt 60 ] || { echo "Syncthing did not answer" >&2; exit 1; }
+      sleep 2
+    done
+    changed=no
+    for kv in "folder type receiveonly" "folder path /srv/vaults" "device auto-accept-folders true"; do
+      set -- $kv
+      cur=$(st config defaults "$1" "$2" get)
+      if [ "$cur" != "$3" ]; then st config defaults "$1" "$2" set "$3"; changed=yes; fi
+    done
+    echo "changed=$changed"
+  args:
+    executable: /bin/bash
+  register: wiki_st_defaults
+  changed_when: "'changed=yes' in wiki_st_defaults.stdout"
+  when: not ansible_check_mode
+
+- name: The wiki-sync source
+  ansible.builtin.copy:
+    src: "{{ wiki_repo_root }}/services/wiki-sync/"
+    dest: /opt/wiki/sync-src/
+    mode: preserve
+  register: wiki_sync_src
+
+- name: Look for the wiki-sync binary
+  ansible.builtin.stat:
+    path: /usr/local/bin/wiki-sync
+  register: wiki_sync_bin
+
+# Built in a throwaway Go container, then the Go image is removed again.
+- name: Build and install wiki-sync
+  ansible.builtin.shell: |
+    set -eu
+    docker run --rm \
+      -v /opt/wiki/sync-src:/src:ro -v /opt/wiki/build:/out -w /src \
+      -e CGO_ENABLED=0 -e GOFLAGS=-mod=readonly -e GOCACHE=/tmp/gocache \
+      {{ wiki_go_image }} \
+      go build -trimpath \
+        -ldflags "-s -w -X main.version={{ wiki_sync_version }} -X main.commit={{ wiki_sync_commit }}" \
+        -o /out/wiki-sync ./cmd/wiki-sync
+    install -m 755 /opt/wiki/build/wiki-sync /usr/local/bin/wiki-sync
+    docker image rm {{ wiki_go_image }} >/dev/null || true
+  when: wiki_sync_src.changed or not wiki_sync_bin.stat.exists
+  changed_when: true
+  notify: Restart wiki-sync
+
+- name: The dev exec key (first run only; read it with wiki-sync devkey)
+  ansible.builtin.command: /usr/local/bin/wiki-sync devkey
+  args:
+    creates: /etc/wiki-sync/dev-key
+  no_log: true
+  when: wiki_dev_exec and not ansible_check_mode
+
+- name: The wiki-sync service
+  ansible.builtin.template:
+    src: wiki-sync.initd.j2
+    dest: /etc/init.d/wiki-sync
+    mode: "0755"
+  notify: Restart wiki-sync
+
+- name: The wiki-sync service running
+  ansible.builtin.service:
+    name: wiki-sync
+    enabled: true
+    state: started
+
+# Superseded images (an update pulls new ones) give their disk back.
+- name: Remove unused images
+  ansible.builtin.command: docker image prune -f
+  register: wiki_prune
+  changed_when: "'Total reclaimed space: 0B' not in wiki_prune.stdout"
+  when: not ansible_check_mode

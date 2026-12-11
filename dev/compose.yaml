@@ -14,6 +14,20 @@ services:
     ports:
       - "127.0.0.1:18080:8080"
       - "127.0.0.1:18000:8000"
+  # The wiki box (CT 118): dev/run.sh wiki ...
+  wiki:
+    build: box
+    container_name: wiki-dev
+    hostname: wiki
+    privileged: true
+    cgroup: private
+    profiles: [wiki]
+    volumes:
+      - wiki-docker:/var/lib/docker
+    ports:
+      - "127.0.0.1:13000:3000"
+      - "127.0.0.1:18090:8090"
+      - "127.0.0.1:18384:8384"
   ansible:
     build:
       context: ../ansible
@@ -33,3 +47,4 @@ services:
 volumes:
   docker: {}
   omv: {}
+  wiki-docker: {}

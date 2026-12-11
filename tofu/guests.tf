@@ -11,6 +11,27 @@ locals {
       # nesting and mount=cifs so its panel can mount the OMV share, and on a
       # privileged CT only root@pam may set feature flags - never a token.
       # scripts/create-lxc.sh makes it with pct; host-guests.tf lists it.
+
+      # HOME-21: the wiki box (docs/WIKI.md). Unprivileged: it mounts nothing.
+      wiki = {
+        ctid      = 118
+        node      = "eiyan"
+        hostname  = "wiki"
+        cores     = 2
+        memory_mb = 1536
+        swap_mb   = 512
+        disk_gb   = 6
+        os        = "alpine"
+        nesting   = true
+        keyctl    = true
+        tags      = ["wiki", "monitoring"]
+        firewall = [
+          { port = 3000, source = "192.168.0.0/24", comment = "Outline (Caddy via Tailscale)" },
+          { port = 8090, source = "192.168.0.0/24", comment = "wiki-sync" },
+          { port = 8384, source = "192.168.0.0/24", comment = "Syncthing GUI" },
+          { port = 22000, source = "192.168.0.0/24", comment = "Syncthing from the hub" },
+        ]
+      }
     },
     # HOME-10: the throwaway guest that proves the module creates and destroys.
     # Only the "throwaway" tag lets the plan guard allow its destroy.

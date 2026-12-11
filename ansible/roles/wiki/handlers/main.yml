@@ -1,0 +1,10 @@
+---
+- name: Restart wiki
+  ansible.builtin.service:
+    name: wiki
+    state: restarted
+
+- name: Restart wiki-sync
+  ansible.builtin.service:
+    name: wiki-sync
+    state: restarted

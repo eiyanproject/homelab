@@ -19,6 +19,8 @@
 #   bash update-lxc.sh
 #
 # First install: scripts/create-lxc.sh.
+#
+# The wiki box (CT 118): update-lxc.sh wiki [--yes] (scripts/update-wiki.sh).
 set -euo pipefail
 
 CTID=117
@@ -37,11 +39,17 @@ main() {
   report_failures
   steps=${HOMELAB_STEPS:-$here}
 
+  # Which box: platform (CT 117, the default) or wiki (CT 118, update-wiki.sh).
+  case "${1:-}" in
+    wiki) shift; exec bash "$here/update-wiki.sh" "$@" ;;
+    platform) shift ;;
+  esac
+
   local confirm=no args=("$@")
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done

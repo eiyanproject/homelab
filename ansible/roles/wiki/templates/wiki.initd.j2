@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+# Outline, Postgres, Valkey and Syncthing as one OpenRC service over docker
+# compose (Ansible, eiyanproject/homelab).
+description="the wiki (docker compose)"
+
+compose() { docker compose --project-directory /opt/wiki -f /opt/wiki/compose.yaml "$@"; }
+
+depend() {
+	need docker
+}
+
+# OpenRC marks docker started before the daemon answers (at boot, too).
+start_pre() {
+	i=0
+	until docker info >/dev/null 2>&1; do
+		i=$((i + 1))
+		if [ "$i" -ge 60 ]; then
+			eerror "Docker did not answer within 60 s"
+			return 1
+		fi
+		sleep 1
+	done
+}
+
+start() {
+	ebegin "Starting the wiki"
+	compose up -d --remove-orphans
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping the wiki"
+	compose stop
+	eend $?
+}

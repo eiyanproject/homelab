@@ -32,3 +32,30 @@ http://127.0.0.1:18000 (localhost only).
 - the runner image: Ubuntu, setup-python's build installed the way the action
   does it (as the runner user, into `AGENT_TOOLSDIRECTORY`), venv + pip, the
   Docker socket.
+
+# The wiki dev box
+
+The wiki box (CT 118) the same way: `dev/run.sh wiki <up|install|check|sh>`.
+From the PC: wiki-sync on http://127.0.0.1:18090 (status page and dev exec),
+Syncthing on http://127.0.0.1:18384.
+
+    dev/run.sh wiki up
+    dev/run.sh wiki install
+    dev/run.sh wiki login            a stand-in login, then the Outline API key
+    dev/run.sh wiki vaults           dev/wiki-vaults (the Fixture vault) into /srv/vaults
+    dev/run.sh wiki vaults "<dir>"   every vault under <dir>, e.g. the real ones
+
+What differs from the real box:
+
+- **The login**: a mock OIDC server inside the box stands in for Cloudflare
+  Access (`dev/wiki-login.sh`, `/etc/wiki/oidc.env`); Outline's URL is
+  `http://localhost:3000`, so the sign-in runs inside the box.
+- **The vaults** are copied in, not received from the hub (no Syncthing peer).
+- **Privileged**, unlike the real CT (unprivileged): Docker in an unprivileged
+  LXC is only proven on the host.
+
+Tested here (2026-12-11): install, a rerun that changes nothing, check mode;
+the mock sign-in and the API key; the Fixture vault (links, an image, a code
+block, a comment, a folder note), a rename that keeps the page, a delete; the
+real vaults (17, 1,137 pages, first sync 4 min 48 s, then under a second);
+the low-disk path that removes the old Outline image before pulling; dev exec.

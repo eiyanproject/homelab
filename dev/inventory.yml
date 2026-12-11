@@ -12,6 +12,13 @@ all:
       guest_ip: localhost
       log_collector: ""
       platform_vm_urls: []
+    wiki:
+      ansible_host: wiki-dev
+      ansible_user: "0"
+      guest_ip: localhost
+      log_collector: ""
+      # The dev login (dev/wiki-login.sh) signs in from inside the box.
+      wiki_url: http://localhost:3000
   children:
-    lxc: {hosts: {platform: null}}
-    alpine: {hosts: {platform: null}}
+    lxc: {hosts: {platform: null, wiki: null}}
+    alpine: {hosts: {platform: null, wiki: null}}

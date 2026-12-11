@@ -1,0 +1,69 @@
+# The wiki box, CT 118 (docs/WIKI.md). Copied to /opt/wiki by the Ansible
+# role. Secrets in /etc/wiki/env (made in the container, never in git); the
+# Cloudflare Access login, once set, in /etc/wiki/oidc.env.
+# Logs: the Docker daemon's default (syslog) driver, shipped by rsyslog.
+# No backups: the vaults are the backup (a rebuilt box is resynced).
+name: wiki
+
+x-part: &part
+  labels:
+    homelab.part: wiki
+
+services:
+  postgres:
+    <<: *part
+    # The newest 17.x. Not "latest": a new Postgres major cannot open the old
+    # data folder until it is migrated.
+    image: postgres:17-alpine
+    env_file: /etc/wiki/env
+    volumes:
+      - /srv/wiki/postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+
+  valkey:
+    <<: *part
+    image: valkey/valkey:alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+    mem_limit: 64m
+
+  outline:
+    <<: *part
+    image: outlinewiki/outline:latest
+    env_file:
+      - path: /etc/wiki/env
+      - path: /etc/wiki/oidc.env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    ports:
+      - "3000:3000"
+    volumes:
+      - /srv/wiki/outline:/var/lib/outline/data
+    restart: unless-stopped
+    mem_limit: 768m
+
+  # Receives the vaults from the hub (CT 107), receive-only, into /srv/vaults.
+  # Host network: the hub connects in on 22000, the GUI is on 8384.
+  syncthing:
+    <<: *part
+    image: syncthing/syncthing:latest
+    network_mode: host
+    environment:
+      PUID: "0"
+      PGID: "0"
+      STGUIADDRESS: 0.0.0.0:8384
+    volumes:
+      - /srv/wiki/syncthing:/var/syncthing
+      - /srv/vaults:/srv/vaults
+    restart: unless-stopped
+    mem_limit: 192m

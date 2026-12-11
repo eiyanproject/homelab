@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# wiki-sync: the vaults -> Outline (Ansible, eiyanproject/homelab).
+description="wiki-sync on :8090"
+
+supervisor=supervise-daemon
+command=/usr/local/bin/wiki-sync
+command_args="serve --listen :8090{{ ' --dev-exec' if wiki_dev_exec else '' }}"
+respawn_delay=5
+respawn_max=0
+output_logger="logger -t wiki-sync"
+error_logger="logger -t wiki-sync"
+
+depend() {
+	after wiki net
+}

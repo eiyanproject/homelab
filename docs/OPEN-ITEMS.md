@@ -35,6 +35,15 @@ Done:
       (go, rust, typescript, python) - 2026-12-11.
 - [x] Update drain proved on the box - 2026-12-11.
 
+## Wiki box (docs/WIKI.md)
+
+- [ ] On eiyan: `create-lxc.sh wiki --yes`.
+- [ ] Syncthing on CT 118: GUI password; add the hub (CT 107) as a device.
+      On CT 107: accept `wiki`, share the vaults.
+- [ ] Register wiki-sync (`192.168.0.118:8090`) on both mon LXCs.
+- [ ] Later (HOME-22): Cloudflare Access apps, tunnel route, OCI Caddy block,
+      `/etc/wiki/oidc.env`, first sign-in, `wiki-sync setkey`.
+
 ## Optional
 
 - [ ] OMV's own snapshots of the share, so the box can't delete its only
@@ -48,4 +57,7 @@ Done:
   already serves backups and audit; keys come from `platform-panel addkey`
   until the Keys page).
 - Command Center's side: its key and the platform card.
-- Security phase: `platform_dev_exec: false`, delete the `claude-dev` key.
+- Security phase: `platform_dev_exec: false`, delete the `claude-dev` key;
+  `wiki_dev_exec: false`, delete the wiki dev key.
+- Alert rules for the wiki in homelab-monitoring (wiki-sync `/readyz` down,
+  no successful pass for 1 h).

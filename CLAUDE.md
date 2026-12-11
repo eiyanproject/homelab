@@ -65,9 +65,11 @@ has the shape; docs/ has the runbooks.
 - **The dev box first** (`dev/run.sh`, dev/README.md): a copy of the platform
   box in Docker on the PC. Any change to the box is installed and checked
   there before the owner runs `update-lxc.sh`. Claude has full access to it.
+  The wiki box has its own (`dev/run.sh wiki ...`).
 - `python -m unittest discover -s tests` - the host scripts and their Python
   helpers (the bash ones run on Linux only).
-- `go test ./...` in `services/panel` (CI gate: 67 % coverage).
+- `go test ./...` in `services/panel` (CI gate: 67 % coverage) and in
+  `services/wiki-sync` (70 %).
 - CI (`.github/workflows/ci.yml`): `tofu fmt`/`validate`, actionlint, ansible-lint,
   shellcheck, these tests, Semgrep.
 - `.github/workflows/samples.yml` runs every shared workflow on `examples/`;

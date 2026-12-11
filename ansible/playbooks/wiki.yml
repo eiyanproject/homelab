@@ -1,0 +1,10 @@
+---
+# The wiki box, CT 118: Outline + Syncthing + wiki-sync (docs/WIKI.md).
+#   scripts/ansible.sh wiki          # check
+#   scripts/ansible.sh wiki --yes    # snapshot, then apply
+- name: Wiki box
+  hosts: wiki
+  gather_facts: false
+  roles:
+    - base
+    - wiki

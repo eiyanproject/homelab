@@ -13,6 +13,10 @@ that adds, moves or removes one.
 | `192.168.0.117:8080` | CT 117 `platform`: the control panel (pages, JSON API `/api/v1/`, `/healthz`, `/readyz`, `/metrics`), LAN only. The runner on the same CT dials out to GitHub; no port | `scripts/create-lxc.sh` (made with pct), `tofu/host-guests.tf`, `ansible/roles/platform` |
 | `192.168.0.117:8000` | CT 117 `platform`: GlitchTip web UI, Sentry ingest and `/metrics`, LAN only | `scripts/create-lxc.sh`, `services/glitchtip/compose.yaml` |
 | OMV SMB share (`\\192.168.0.100\<share>`) | Mounted by the panel inside CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Panel → Settings → Storage (address); CT 117 `/var/lib/platform/panel.db`, `share` table |
+| `192.168.0.118:3000` | CT 118 `wiki`: Outline (web, API `/api/`, `/_health`). LAN only, for the OCI Caddy (via Tailscale) and wiki-sync; its only sign-in works at the public hostname | `tofu/guests.tf`, `services/wiki/compose.yaml` |
+| `192.168.0.118:8090` | CT 118 `wiki`: wiki-sync (status page, `/healthz`, `/readyz`, `/metrics`, `POST /api/v1/sync`, dev exec), LAN only | `ansible/roles/wiki` |
+| `192.168.0.118:8384`, `:22000` | CT 118 `wiki`: Syncthing GUI/API, and the port the hub (CT 107, `192.168.0.36`) syncs the vaults in on | `services/wiki/compose.yaml`, `tofu/guests.tf` (firewall) |
+| `https://wiki.eiyanproject.com` | The wiki's public hostname: Cloudflare Access -> tunnel -> OCI Caddy -> `192.168.0.118:3000`. **Not set up yet** (docs/WIKI.md) | Cloudflare dashboard, OCI Caddy; `wiki_url` in `ansible/roles/wiki/defaults` |
 | `192.168.0.199` | CT 199 `tofu-throwaway`, exists only while testing the LXC module (eiyan) | `tofu/guests.tf` (`-var throwaway=true`) |
 | `192.168.0.201`, `192.168.0.200` | mon-eiyan / mon-eiyan2: VictoriaLogs syslog `:29514` (each node's guests ship to their own node) and VictoriaMetrics `:8428` (the platform backup's freshness is pushed to both) | `scripts/gen-inventory.py`, `ansible/roles/platform` (`ops.DefaultPaths` in the panel) |
 | `https://api.github.com/repos/<repo>/actions/runners/registration-token` | Mints runner registration tokens | `scripts/runner-token.sh` |
@@ -34,6 +38,11 @@ that adds, moves or removes one.
 | `PLATFORM_READ_KEY` | The panel's `host-timer` API key: reads `/api/v1/runner/repos` and nothing else; `runner-token.sh` uses it | `/etc/homelab/secrets.env` on the Proxmox host; only its sha256 is in the panel's database |
 | Command Center's panel key | API key `command-center`: read + back up, restore test, clean up, pause/resume runners; no settings | Command Center's own `.env` (when its side is built); only its sha256 is in the panel's database |
 | Claude's panel dev key (development only) | API key `claude-dev`: read + `dev_exec`, runs commands as root on CT 117 through `POST /api/v1/dev/exec` while `platform_dev_exec` is on; turned off in the security phase | The owner's PC, `homelab/.dev-panel-key` (git-ignored); only its sha256 is in the panel's database |
+| Outline `SECRET_KEY`, `UTILS_SECRET`, `POSTGRES_PASSWORD` | Outline's session/signing secrets and its database password | CT 118 `/etc/wiki/env` (mode 600), generated there by the Ansible role, never leaves the container |
+| Outline OIDC client ID and secret | Outline's login through Cloudflare Access (SaaS OIDC app). **Not set up yet** | Cloudflare Zero Trust -> the Access app; CT 118 `/etc/wiki/oidc.env` (mode 600) |
+| Outline API key (wiki-sync) | The owner's Outline API key wiki-sync writes pages with | CT 118 `/etc/wiki-sync/api-key` (mode 600), saved with `wiki-sync setkey`; Outline -> Settings -> API |
+| Syncthing device keys (CT 118) | Syncthing's own identity on the wiki box | CT 118 `/srv/wiki/syncthing/config` |
+| Claude's wiki dev key (development only) | Bearer key for wiki-sync's `POST /api/v1/dev/exec` (commands as root on CT 118) while `wiki_dev_exec` is on; turned off in the security phase | CT 118 `/etc/wiki-sync/dev-key` (mode 600, made by the role); the owner's PC `homelab/.dev-wiki-key` (git-ignored) |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |
 | Backup `age` key pair | Encrypts the nightly backups on OMV | Public key: panel settings (not secret). **Private key: the owner's password manager only** - the box can't read its own backups |
 

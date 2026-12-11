@@ -97,3 +97,11 @@ jobs:
       working-directory: services/panel
       coverage-min: 67
       runs-on: ${{ vars.RUNS_ON || '["ubuntu-latest"]' }}
+
+  # The wiki's sync (services/wiki-sync): the same checks.
+  wiki-sync:
+    uses: ./.github/workflows/go.yml
+    with:
+      working-directory: services/wiki-sync
+      coverage-min: 70
+      runs-on: ${{ vars.RUNS_ON || '["ubuntu-latest"]' }}

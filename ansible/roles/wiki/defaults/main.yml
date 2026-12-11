@@ -1,0 +1,22 @@
+---
+# The wiki box, CT 118 (docs/WIKI.md): Outline, Postgres, Valkey and
+# Syncthing in Docker, and wiki-sync (vaults -> Outline) on :8090.
+
+# Outline's public address: the only place its login (Cloudflare Access)
+# works. The dev box sets its own.
+wiki_url: "https://wiki.eiyanproject.com"
+
+# Builds wiki-sync on the box, then is removed. The newest Go.
+wiki_go_image: "golang:alpine"
+wiki_sync_version: "0.1.0"
+wiki_repo_root: "{{ playbook_dir }}/../.."
+wiki_sync_commit: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ wiki_repo_root ~ ' rev-parse --short HEAD') }}"
+
+# Below this much free disk (MB) the update removes the old Outline image
+# before pulling the new one (tasks/main.yml).
+wiki_pull_room_mb: 2500
+
+# Development only: wiki-sync's POST /api/v1/dev/exec for the dev key
+# (/etc/wiki-sync/dev-key), so Claude checks and fixes the box itself. The
+# security phase sets this false (docs/WIKI.md).
+wiki_dev_exec: true
