@@ -79,6 +79,7 @@ main() {
 
   say "guard"
   tofu show -json "$plan" | python3 "$here/plan-guard.py" || die "the plan guard refused this plan - nothing was applied"
+  tofu show -json "$plan" | python3 "$here/plan-changes.py"
 
   if [[ "$confirm" != yes ]]; then
     echo; echo "plan only. re-run with --yes to apply."; exit 0
