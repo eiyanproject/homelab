@@ -92,6 +92,7 @@ main() {
   say "guest list -> tofu/imported-guests.tf"
   python3 "$here/imported-guests.py" --render "$root/tofu" < "$work/cluster.json" > imported-guests.tf.new
   mv imported-guests.tf.new imported-guests.tf
+  tofu fmt imported-guests.tf >/dev/null   # CI checks the format
 
   say "plan -> docs/IMPORT-REPORT.md"
   if tofu plan -input=false -out="$work/plan.bin" >"$work/plan.txt" 2>&1; then

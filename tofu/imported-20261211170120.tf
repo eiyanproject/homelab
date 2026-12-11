@@ -32,7 +32,6 @@ resource "proxmox_virtual_environment_container" "ct_201" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -50,8 +49,7 @@ resource "proxmox_virtual_environment_container" "ct_201" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "mon-eiyan"
+    hostname = "mon-eiyan"
     ip_config {
       ipv4 {
         address = "192.168.0.201/24"
@@ -111,7 +109,6 @@ resource "proxmox_virtual_environment_container" "ct_114" {
     architecture = "amd64"
     cores        = 3
     limit        = 0
-    units        = 0
   }
   device_passthrough {
     deny_write = false
@@ -136,8 +133,7 @@ resource "proxmox_virtual_environment_container" "ct_114" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "web-video-editor"
+    hostname = "web-video-editor"
     dns {
       domain  = ""
       servers = ["192.168.0.1"]
@@ -206,8 +202,7 @@ resource "proxmox_virtual_environment_container" "ct_202" {
     size          = 1
   }
   initialization {
-    entrypoint = ""
-    hostname   = "cc-eiyan"
+    hostname = "cc-eiyan"
     ip_config {
       ipv4 {
         address = "192.168.0.202/24"
@@ -267,7 +262,6 @@ resource "proxmox_virtual_environment_container" "ct_109" {
     architecture = "amd64"
     cores        = 6
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -285,8 +279,7 @@ resource "proxmox_virtual_environment_container" "ct_109" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "OpenWebUI"
+    hostname = "OpenWebUI"
     ip_config {
       ipv4 {
         address = "192.168.0.40/24"
@@ -346,7 +339,6 @@ resource "proxmox_virtual_environment_container" "ct_100" {
     architecture = "amd64"
     cores        = 6
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -364,8 +356,7 @@ resource "proxmox_virtual_environment_container" "ct_100" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "Jellyfin"
+    hostname = "Jellyfin"
     ip_config {
       ipv4 {
         address = "192.168.0.10/24"
@@ -461,7 +452,6 @@ resource "proxmox_virtual_environment_container" "ct_102" {
     architecture = "amd64"
     cores        = 4
     limit        = 0
-    units        = 0
   }
   device_passthrough {
     deny_write = false
@@ -493,8 +483,7 @@ resource "proxmox_virtual_environment_container" "ct_102" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "immich"
+    hostname = "immich"
     ip_config {
       ipv4 {
         address = "192.168.0.20/24"
@@ -558,7 +547,6 @@ resource "proxmox_virtual_environment_container" "ct_108" {
     architecture = "amd64"
     cores        = 4
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -576,8 +564,7 @@ resource "proxmox_virtual_environment_container" "ct_108" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "plane"
+    hostname = "plane"
     ip_config {
       ipv4 {
         address = "192.168.0.40/24"
@@ -653,8 +640,7 @@ resource "proxmox_virtual_environment_container" "ct_112" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "kakeibo"
+    hostname = "kakeibo"
     ip_config {
       ipv4 {
         address = "192.168.0.16/24"
@@ -726,8 +712,7 @@ resource "proxmox_virtual_environment_container" "ct_107" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "syncthing"
+    hostname = "syncthing"
     ip_config {
       ipv4 {
         address = "192.168.0.36/24"
@@ -791,7 +776,6 @@ resource "proxmox_virtual_environment_container" "ct_200" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -809,8 +793,7 @@ resource "proxmox_virtual_environment_container" "ct_200" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "mon-eiyan2"
+    hostname = "mon-eiyan2"
     ip_config {
       ipv4 {
         address = "192.168.0.200/24"
@@ -870,7 +853,6 @@ resource "proxmox_virtual_environment_container" "ct_103" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -888,8 +870,7 @@ resource "proxmox_virtual_environment_container" "ct_103" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "vnc-gateway"
+    hostname = "vnc-gateway"
     ip_config {
       ipv4 {
         address = "192.168.0.25/24"
@@ -949,7 +930,6 @@ resource "proxmox_virtual_environment_container" "ct_110" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -967,8 +947,7 @@ resource "proxmox_virtual_environment_container" "ct_110" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "vault-loop"
+    hostname = "vault-loop"
     ip_config {
       ipv4 {
         address = "192.168.0.47/24"
@@ -1040,8 +1019,7 @@ resource "proxmox_virtual_environment_container" "ct_106" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "adguard"
+    hostname = "adguard"
     ip_config {
       ipv4 {
         address = "192.168.0.6/24"
@@ -1105,7 +1083,6 @@ resource "proxmox_virtual_environment_container" "ct_111" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   device_passthrough {
     deny_write = false
@@ -1137,8 +1114,7 @@ resource "proxmox_virtual_environment_container" "ct_111" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "emby"
+    hostname = "emby"
     ip_config {
       ipv4 {
         address = "192.168.0.200/24"
@@ -1238,7 +1214,6 @@ resource "proxmox_virtual_environment_container" "ct_105" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -1256,8 +1231,7 @@ resource "proxmox_virtual_environment_container" "ct_105" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "homarr"
+    hostname = "homarr"
     ip_config {
       ipv4 {
         address = "192.168.0.9/24"
@@ -1321,7 +1295,6 @@ resource "proxmox_virtual_environment_container" "ct_113" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -1339,8 +1312,7 @@ resource "proxmox_virtual_environment_container" "ct_113" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "catalog"
+    hostname = "catalog"
     dns {
       domain  = ""
       servers = ["1.1.1.1"]
@@ -1404,7 +1376,6 @@ resource "proxmox_virtual_environment_container" "ct_116" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -1422,8 +1393,7 @@ resource "proxmox_virtual_environment_container" "ct_116" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "learnbox"
+    hostname = "learnbox"
     ip_config {
       ipv4 {
         address = "192.168.0.116/24"
@@ -1483,7 +1453,6 @@ resource "proxmox_virtual_environment_container" "ct_115" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -1501,8 +1470,7 @@ resource "proxmox_virtual_environment_container" "ct_115" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "cookcatalog"
+    hostname = "cookcatalog"
     ip_config {
       ipv4 {
         address = "192.168.0.43/24"
@@ -1562,7 +1530,6 @@ resource "proxmox_virtual_environment_container" "ct_104" {
     architecture = "amd64"
     cores        = 2
     limit        = 0
-    units        = 0
   }
   disk {
     acl           = false
@@ -1580,8 +1547,7 @@ resource "proxmox_virtual_environment_container" "ct_104" {
     nesting = true
   }
   initialization {
-    entrypoint = ""
-    hostname   = "homelable"
+    hostname = "homelable"
     ip_config {
       ipv4 {
         address = "dhcp"
@@ -1646,8 +1612,7 @@ resource "proxmox_virtual_environment_container" "ct_203" {
     size          = 1
   }
   initialization {
-    entrypoint = ""
-    hostname   = "cc-eiyan2"
+    hostname = "cc-eiyan2"
     ip_config {
       ipv4 {
         address = "192.168.0.203/24"
@@ -1678,6 +1643,13 @@ resource "proxmox_virtual_environment_container" "ct_203" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_vm" "vm_101" {
+  # OMV (the NAS): record-only. Its data disk is passed through from the host
+  # (scsi2), which the provider does not describe reliably; OpenTofu must never
+  # change or delete this VM. Ansible can't reach VMs anyway (docs/IMPORT.md).
+  lifecycle {
+    ignore_changes  = all
+    prevent_destroy = true
+  }
   acpi                                 = true
   bios                                 = "seabios"
   boot_order                           = ["scsi0", "ide2", "net0"]
@@ -1736,7 +1708,6 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
     interface = "ide2"
   }
   cpu {
-    affinity     = ""
     architecture = ""
     cores        = 2
     flags        = []
@@ -1745,7 +1716,6 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
     numa         = false
     sockets      = 1
     type         = "x86-64-v2-AES"
-    units        = 0
   }
   disk {
     aio               = "io_uring"
@@ -1771,7 +1741,6 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
     cache             = "none"
     datastore_id      = ""
     discard           = "ignore"
-    file_format       = ""
     file_id           = ""
     import_from       = ""
     interface         = "scsi2"
@@ -1786,7 +1755,6 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
   memory {
     dedicated      = 2048
     floating       = 0
-    hugepages      = ""
     keep_hugepages = false
     shared         = 0
   }

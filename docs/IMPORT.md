@@ -47,5 +47,13 @@ List them here with why, and leave them out with `--only` until resolved.
 |---|---|
 | (none yet) | |
 
-VM 101 (OMV) imports like the containers, but Ansible can't configure inside
-it (`pct exec` reaches containers only), so it's not in the inventory.
+VM 101 (OMV) is imported **record-only**: `lifecycle { ignore_changes = all,
+prevent_destroy = true }` in its block, because its data disk is passed
+through from the host and the provider does not describe that reliably.
+OpenTofu never changes or deletes it. Ansible can't configure inside it
+(`pct exec` reaches containers only), so it's not in the inventory.
+
+Generated blocks come with empty values the provider then refuses
+(`entrypoint = ""`, `units = 0`, `affinity = ""`, `hugepages = ""`,
+`file_format = ""`): delete those lines; the running guest keeps its own
+value.
