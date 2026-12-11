@@ -1,0 +1,43 @@
+---
+# Before anything changes: no CI job may share the disk with an update.
+# runners.sh drain stops new jobs, lets a running one finish (up to 60 min)
+# and fails the update, untouched, if it doesn't; then the clean-up frees
+# what CI left behind. Resumed at the end of main.yml.
+- name: Platform folders for the drain
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/platform, mode: "0755" }
+    - { path: /var/lib/platform, mode: "0700" }
+
+- name: Drain and clean-up scripts
+  ansible.builtin.copy:
+    src: "{{ platform_repo_root }}/services/platform/{{ item }}"
+    dest: "/opt/platform/{{ item }}"
+    mode: "0755"
+  loop: [runners.sh, cleanup.sh]
+
+- name: Drain the runners (a running job finishes first)
+  ansible.builtin.command: /opt/platform/runners.sh drain
+  register: platform_drain
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: What the drain did
+  ansible.builtin.debug:
+    var: platform_drain.stdout_lines
+  when: not ansible_check_mode
+
+- name: Free what CI left behind
+  ansible.builtin.shell: |
+    set -eu
+    if command -v docker >/dev/null && [ -f /etc/platform/cleanup.env ]; then
+      /opt/platform/cleanup.sh
+    else
+      echo "first install: nothing to clean"
+    fi
+  register: platform_prune
+  changed_when: false
+  when: not ansible_check_mode

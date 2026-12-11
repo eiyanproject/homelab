@@ -7,6 +7,7 @@ from shellstub import ON_WINDOWS, Sandbox
 BACKUP = "services/platform/backup.sh"
 RESTORE = "services/platform/restore-test.sh"
 CLEANUP = "services/platform/cleanup.sh"
+RUNNERS = "services/platform/runners.sh"
 
 AGE_STUB = r'''out=""
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; *) shift ;; esac; done
@@ -135,6 +136,85 @@ class RestoreAndCleanupTest(unittest.TestCase):
         ])
         self.assertIn("cleanup ok", r.stdout)
         self.assertTrue((sb.dir / "state" / "cleanup-last-result").read_text().startswith("ok "))
+
+
+# docker for runners.sh: `ps` lists the runner containers in $SB/names; `top`
+# answers Runner.Worker for a name in $SB/busy, counting down $SB/busy_left
+# polls before the job ends; `rm` takes the name out of $SB/names.
+RUNNERS_DOCKER = r"""SB=$(dirname "$(dirname "$0")")
+case "$1" in
+  ps) cat "$SB/names" 2>/dev/null ;;
+  top)
+    if grep -qx "$2" "$SB/busy" 2>/dev/null; then
+      left=$(cat "$SB/busy_left" 2>/dev/null || echo 0)
+      if [ "$left" -gt 0 ]; then echo "$((left - 1))" > "$SB/busy_left"; echo "/opt/runner/bin/Runner.Worker spawnclient"; exit 0; fi
+      grep -vx "$2" "$SB/names" > "$SB/n" || true; mv "$SB/n" "$SB/names"
+    fi
+    echo "/opt/runner/bin/Runner.Listener run" ;;
+  rm) grep -vx "$3" "$SB/names" > "$SB/n" || true; mv "$SB/n" "$SB/names" ;;
+esac"""
+
+
+def runners_sandbox(names=(), busy=(), busy_polls=0):
+    sb = Sandbox()
+    sb.stub("docker", RUNNERS_DOCKER)
+    sb.stub("sleep")
+    (sb.dir / "names").write_text("".join(n + "\n" for n in names))
+    (sb.dir / "busy").write_text("".join(n + "\n" for n in busy))
+    (sb.dir / "busy_left").write_text(str(busy_polls))
+    state = sb.dir / "state"
+    env = {"PLATFORM_STATE": str(state), "DRAIN_EVERY": "15", "DRAIN_TIMEOUT": "60"}
+    return sb, env, state
+
+
+@unittest.skipIf(ON_WINDOWS, "runs bash with stub commands; CI runs it on Linux")
+class RunnersDrainTest(unittest.TestCase):
+    def test_idle_runner_stops_at_once_and_resume_lifts_the_pause(self):
+        sb, env, state = runners_sandbox(names=["gh-runner-a"])
+        r = sb.run(RUNNERS, "drain", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("docker rm -f gh-runner-a", sb.calls())
+        self.assertTrue((state / "runners-paused").exists())
+        r = sb.run(RUNNERS, "resume", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((state / "runners-paused").exists())
+        self.assertFalse((state / "runners-paused-for-update").exists())
+
+    def test_running_job_finishes_first(self):
+        sb, env, state = runners_sandbox(names=["gh-runner-a"], busy=["gh-runner-a"], busy_polls=2)
+        r = sb.run(RUNNERS, "drain", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("waiting for the running job: gh-runner-a", r.stdout)
+        calls = sb.calls()
+        self.assertEqual(sum(c.startswith("sleep") for c in calls), 2)
+        last_sleep = max(i for i, c in enumerate(calls) if c.startswith("sleep"))
+        # never removed while its job ran; only after the job ended
+        self.assertNotIn("docker rm -f gh-runner-a", calls[:last_sleep])
+
+    def test_job_past_the_limit_puts_things_back_and_fails(self):
+        sb, env, state = runners_sandbox(names=["gh-runner-a"], busy=["gh-runner-a"], busy_polls=99)
+        r = sb.run(RUNNERS, "drain", env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("still running", r.stderr)
+        self.assertFalse((state / "runners-paused").exists())
+        self.assertFalse((state / "runners-paused-for-update").exists())
+
+    def test_owner_pause_stays_through_an_update(self):
+        sb, env, state = runners_sandbox()
+        state.mkdir()
+        (state / "runners-paused").write_text("owner\n")
+        self.assertEqual(sb.run(RUNNERS, "drain", env=env).returncode, 0)
+        r = sb.run(RUNNERS, "resume", env=env)
+        self.assertIn("left as it is", r.stdout)
+        self.assertTrue((state / "runners-paused").exists())
+
+    def test_failed_update_rerun_still_resumes(self):
+        sb, env, state = runners_sandbox()
+        self.assertEqual(sb.run(RUNNERS, "drain", env=env).returncode, 0)
+        # the update failed after the drain; the rerun drains again
+        self.assertEqual(sb.run(RUNNERS, "drain", env=env).returncode, 0)
+        sb.run(RUNNERS, "resume", env=env)
+        self.assertFalse((state / "runners-paused").exists())
 
 
 if __name__ == "__main__":

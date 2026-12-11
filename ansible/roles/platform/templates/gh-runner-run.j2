@@ -12,6 +12,13 @@ inst=$1
 work=/srv/runner/work/$inst
 token=/etc/gh-runner/tokens/$inst
 
+# Paused (an update draining, the owner, or the disk guard): start no job.
+if [ -e /var/lib/platform/runners-paused ]; then
+  echo "runners paused - no new job"
+  sleep 30
+  exit 0
+fi
+
 if [ ! -s "$token" ]; then
   echo "no registration token yet: run scripts/runner-token.sh --yes on the Proxmox host"
   sleep 60

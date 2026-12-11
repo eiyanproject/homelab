@@ -1,6 +1,9 @@
 ---
 # Order matters: the panel starts before GlitchTip, because on start it writes
 # the files GlitchTip reads (event days, the uploads folder on OMV).
+- name: Drain the runners and clean up first
+  ansible.builtin.include_tasks: drain.yml
+
 - name: Docker
   ansible.builtin.include_tasks: docker.yml
 
@@ -18,3 +21,13 @@
     name: glitchtip
     enabled: true
     state: started
+
+# Restarts (new image, new panel) happen before the runners take jobs again.
+- name: Finish the restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Resume the runners (only if the drain paused them)
+  ansible.builtin.command: /opt/platform/runners.sh resume
+  register: platform_resume
+  changed_when: false
+  when: not ansible_check_mode

@@ -302,6 +302,19 @@ scripts/update-lxc.sh --yes    # pull, snapshot pre-ansible-<UTC>, apply, wait f
 It runs `scripts/ansible.sh platform` (check mode, or `--yes`), which can also
 be run on its own.
 
+**An update never shares the disk with a CI job** (the 12 GB disk holds one
+or the other). Before changing anything the role runs
+`/opt/platform/runners.sh drain`: the runners' pause flag goes on, an idle
+runner stops at once, a running job finishes first (the job worker,
+`Runner.Worker`, is what marks it busy). It waits up to 60 minutes; past that
+it puts the runners back and stops the update before anything changed - run it
+again later. Then the nightly clean-up runs (old CI images, stopped containers,
+build cache over 2 GB), the update itself, the restarts, and last
+`runners.sh resume`. A pause the owner or the disk guard set before the update
+stays; only the update's own pause is lifted. Measured 2026-12-11: idle 7.0 GB
+free, the heaviest sample job (TypeScript) down to 3.7 GB, the guard's floor
+2.5 GB.
+
 `--yes` prints the `pct rollback 117 pre-ansible-<UTC>` command; the newest 3
 of those snapshots are kept. Routine: base and platform playbooks once a
 month; critical and high security fixes within 14 days.
