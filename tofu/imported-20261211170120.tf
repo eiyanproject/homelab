@@ -3,6 +3,11 @@
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_201" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -80,6 +85,11 @@ resource "proxmox_virtual_environment_container" "ct_201" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_114" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -168,6 +178,11 @@ resource "proxmox_virtual_environment_container" "ct_114" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_202" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -233,6 +248,11 @@ resource "proxmox_virtual_environment_container" "ct_202" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_109" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -310,6 +330,11 @@ resource "proxmox_virtual_environment_container" "ct_109" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_100" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -423,6 +448,11 @@ resource "proxmox_virtual_environment_container" "ct_100" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_102" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/images/logo-81x112.png' alt='Logo' style='width:81px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>immich LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/❤️-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/immich' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/📦-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -518,6 +548,11 @@ resource "proxmox_virtual_environment_container" "ct_102" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_108" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "\n<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/core/main/images/logo-description.png' alt='Community-Scripts' width='192' height='112' style='width:192px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>Plane LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%E2%9D%A4%EF%B8%8F-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/plane' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%F0%9F%93%A6-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -599,6 +634,11 @@ resource "proxmox_virtual_environment_container" "ct_108" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_112" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -671,6 +711,11 @@ resource "proxmox_virtual_environment_container" "ct_112" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_107" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "\n<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/core/main/images/logo-description.png' alt='Community-Scripts' width='192' height='112' style='width:192px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>Syncthing LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%E2%9D%A4%EF%B8%8F-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/syncthing' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%F0%9F%93%A6-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -747,6 +792,11 @@ resource "proxmox_virtual_environment_container" "ct_107" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_200" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -824,6 +874,11 @@ resource "proxmox_virtual_environment_container" "ct_200" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_103" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "vnc-gateway - browser VNC gateway (guacd + node)\n"
   environment_variables                = {}
@@ -901,6 +956,11 @@ resource "proxmox_virtual_environment_container" "ct_103" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_110" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "vault-loop - n8n control panel for the vault-to-PR loop\n"
   environment_variables                = {}
@@ -978,6 +1038,11 @@ resource "proxmox_virtual_environment_container" "ct_110" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_106" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/images/logo-81x112.png' alt='Logo' style='width:81px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>Adguard LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/❤️-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/adguard' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/📦-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -1054,6 +1119,11 @@ resource "proxmox_virtual_environment_container" "ct_106" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_111" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/images/logo-81x112.png' alt='Logo' style='width:81px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>Emby LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/❤️-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/emby' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/📦-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -1185,6 +1255,11 @@ resource "proxmox_virtual_environment_container" "ct_111" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_105" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/images/logo-81x112.png' alt='Logo' style='width:81px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>homarr LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/❤️-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/homarr' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/📦-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -1266,6 +1341,11 @@ resource "proxmox_virtual_environment_container" "ct_105" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_113" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -1347,6 +1427,11 @@ resource "proxmox_virtual_environment_container" "ct_113" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_116" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
@@ -1424,6 +1509,11 @@ resource "proxmox_virtual_environment_container" "ct_116" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_115" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "cookcatalog ��� recipe catalog (Postgres + FastAPI + React)\n"
   environment_variables                = {}
@@ -1501,6 +1591,11 @@ resource "proxmox_virtual_environment_container" "ct_115" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_104" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = "\n<div align='center'>\n  <a href='https://community-scripts.org' target='_blank' rel='noopener noreferrer'>\n    <img src='https://raw.githubusercontent.com/community-scripts/core/main/images/logo-81x112.png' alt='Logo' style='width:81px;height:112px;'/>\n  </a>\n\n  <h2 style='font-size: 24px; margin: 20px 0;'>Homelable LXC</h2>\n\n  <p style='margin: 16px 0;'>\n    <a href='https://community-scripts.org/donate' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%E2%9D%A4%EF%B8%8F-Sponsoring%20%26%20Donations-FF5E5B' alt='Sponsoring and donations' />\n    </a>\n  </p>\n\n  <p style='margin: 12px 0;'>\n    <a href='https://community-scripts.org/scripts/homelable' target='_blank' rel='noopener noreferrer'>\n      <img src='https://img.shields.io/badge/%F0%9F%93%A6-Open%20Script%20Page-00617f' alt='Open script page' />\n    </a>\n  </p>\n\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-github fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>GitHub</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-comments fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/discussions' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Discussions</a>\n  </span>\n  <span style='margin: 0 10px;'>\n    <i class=\"fa fa-exclamation-circle fa-fw\" style=\"color: #f5f5f5;\"></i>\n    <a href='https://github.com/community-scripts/ProxmoxVE/issues' target='_blank' rel='noopener noreferrer' style='text-decoration: none; color: #00617f;'>Issues</a>\n  </span>\n</div>\n"
   environment_variables                = {}
@@ -1578,6 +1673,11 @@ resource "proxmox_virtual_environment_container" "ct_104" {
 
 # __generated__ by OpenTofu
 resource "proxmox_virtual_environment_container" "ct_203" {
+  # timeout_start lives only in OpenTofu (Proxmox doesn't store it); the
+  # description is the guest's Notes, edited in the Proxmox UI.
+  lifecycle {
+    ignore_changes = [timeout_start, description]
+  }
   delete_unreferenced_disks_on_destroy = false
   description                          = ""
   environment_variables                = {}
