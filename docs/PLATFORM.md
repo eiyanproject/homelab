@@ -172,7 +172,7 @@ each project's DSN in that app's own `.env` as `SENTRY_DSN`.
 **Command Center's key**, when Command Center gets its side:
 
 ```bash
-pct exec 117 -- platform-panel addkey --name command-center \
+pct exec 117 -- /usr/local/bin/platform-panel addkey --name command-center \
   --actions read,backup_now,restore_test,cleanup_now,runner_pause,runner_resume
 ```
 
@@ -188,7 +188,7 @@ most 1 MiB, 30 minutes). Only a key with `dev_exec` may call it, never a
 browser session; each command is in the audit log. Made once:
 
 ```bash
-pct exec 117 -- platform-panel addkey --name claude-dev --actions read,dev_exec
+pct exec 117 -- /usr/local/bin/platform-panel addkey --name claude-dev --actions read,dev_exec
 ```
 
 The key goes in `homelab/.dev-panel-key` on the owner's PC (git-ignored).
