@@ -13,8 +13,10 @@ hub CT 107 (Syncthing) --vaults, receive-only--> CT 118 /srv/vaults
 ```
 
 - **CT 118 `wiki`** on eiyan, `192.168.0.118`, Alpine, unprivileged with
-  nesting + keyctl, 2 cores, 1.5 GiB, **6 GB disk**. Made by OpenTofu
-  (`tofu/guests.tf`), installed by Ansible (`ansible/roles/wiki`).
+  nesting + keyctl, 2 cores, 1.5 GiB, **6 GB disk**. Made with `pct create`
+  by `scripts/create-wiki.sh` (only root@pam may set keyctl, an OpenTofu token
+  can't) and listed in `tofu/host-guests.tf`; installed by Ansible
+  (`ansible/roles/wiki`).
 - Docker (`/opt/wiki/compose.yaml`, OpenRC service `wiki`): Outline
   (`outlinewiki/outline:latest`), `postgres:17-alpine`, `valkey/valkey:alpine`,
   `syncthing/syncthing:latest` (host network). Data in `/srv/wiki`.
@@ -40,7 +42,7 @@ On **eiyan**, as root (`create-lxc.sh wiki` hands over to `scripts/create-wiki.s
 /home/scripts/homelab/scripts/create-lxc.sh wiki --yes
 ```
 
-It makes the CT with OpenTofu, installs it with Ansible (a snapshot first) and
+It makes the CT with `pct create`, sets its firewall, installs it with Ansible (a snapshot first) and
 waits for wiki-sync. Run it again after a failure: done steps are skipped.
 
 Then by hand:

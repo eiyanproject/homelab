@@ -15,8 +15,10 @@
 # Steps:
 #   0 push access    a deploy key, so the OpenTofu state can be pushed
 #   1 host tools     scripts/setup-host.sh (OpenTofu, Ansible, Proxmox token)
-#   2 the CT         scripts/tofu.sh --target 'module.guest["wiki"]' (unprivileged,
-#                    nesting + keyctl, firewall; tofu/guests.tf)
+#   2 the CT         pct create: unprivileged, nesting + keyctl (only root@pam may
+#                    set keyctl, so not OpenTofu; tofu/host-guests.tf lists it),
+#                    the CT firewall, then a refresh-only OpenTofu apply so the
+#                    inventory lists it
 #   3 install        scripts/ansible.sh wiki (a snapshot first), then wiki-sync answers
 #
 # By hand afterwards (docs/WIKI.md): the vaults from the hub (CT 107), and -
@@ -76,7 +78,7 @@ main() {
   row "0 push access (OpenTofu state)" "$push" "makes a deploy key; you add it in GitHub"
   row "1 host tools" "$tools" "setup-host.sh"
   if [[ -n "$node" ]]; then row "2 CT $CTID" yes ""
-  else row "2 CT $CTID" no "tofu.sh --target module.guest[\"wiki\"] (${free_gb:-?} GB free on $ROOTFS on $NEW_NODE, needs $NEED_GB)"; fi
+  else row "2 CT $CTID" no "pct create on $NEW_NODE (${free_gb:-?} GB free on $ROOTFS, needs $NEED_GB)"; fi
   row "3 installed" "$installed" "ansible.sh wiki --yes (runs every time: snapshot, then only what changed)"
   row "  Outline API key (later)" "$key" "after Cloudflare: sign in, Settings -> API, then wiki-sync setkey (docs/WIKI.md)"
 
@@ -105,10 +107,17 @@ main() {
     say "2/3 the CT"
     [[ -z "$free_gb" || "$free_gb" -ge "$NEED_GB" ]] ||
       die "$ROOTFS on $NEW_NODE has $free_gb GB free; CT $CTID needs $NEED_GB"
-    "$steps/tofu.sh" --target "module.guest[\"$GUEST\"]" --yes
-    node=$(ct_node "$CTID")
-    [[ -n "$node" ]] || die "OpenTofu finished but CT $CTID is not in the cluster - look at the tofu output above"
+    # An earlier OpenTofu attempt (before 2026-12-12) may have left it in the state.
+    "$steps/tofu.sh" --forget "module.guest[\"$GUEST\"]" --yes
+    make_ct "$root"
+    node=$NEW_NODE
+  else
+    ensure_features "$node"
   fi
+  ensure_firewall "$node"
+  # tofu output (the Ansible inventory) lists host-guests.tf entries only
+  # after an apply; a refresh-only one touches no guest.
+  "$steps/tofu.sh" -refresh-only --yes
   grep -q running <<<"$(run_on "$node" pct status "$CTID")" || run_on "$node" pct start "$CTID"
   wait_network "$node"
 
@@ -130,6 +139,53 @@ main() {
     - Claude's dev key: pct exec $CTID -- wiki-sync devkey (on $node), into
       homelab/.dev-wiki-key on the PC.
 NEXT
+}
+
+# make_ct ROOT: CT 118 the way modules/lxc makes a guest, plus keyctl
+# (root@pam only), not started yet.
+make_ct() {
+  local tfvars="$1/tofu/site.auto.tfvars" template gateway prefix
+  template=$(tfvar "$tfvars" alpine_template)
+  gateway=$(tfvar "$tfvars" gateway)
+  prefix=$(tfvar "$tfvars" lan_prefix)
+  [[ -n "$template" && -n "$gateway" ]] || die "$tfvars has no alpine_template or gateway - run scripts/setup-host.sh --yes"
+  run_on "$NEW_NODE" pct create "$CTID" "$template" --hostname "$GUEST" --ostype alpine \
+    --unprivileged 1 --features nesting=1,keyctl=1 \
+    --cores 2 --memory 1536 --swap 512 --rootfs "$ROOTFS:$NEED_GB" \
+    --net0 "name=eth0,bridge=vmbr0,firewall=1,ip=$IP/${prefix:-24},gw=$gateway" \
+    --onboot 1 --tags "wiki;monitoring;host-script" \
+    --description "The wiki box. Made by scripts/create-wiki.sh (eiyanproject/homelab), not OpenTofu."
+}
+
+# ensure_features NODE: nesting and keyctl, set again if someone dropped them.
+ensure_features() {
+  local f
+  f=$(pvesh get "/nodes/$1/lxc/$CTID/config" --output-format json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin).get("features", ""))')
+  if [[ ",$f," != *",nesting=1,"* || ",$f," != *",keyctl=1,"* ]]; then
+    warn "CT $CTID features were '$f' - setting nesting=1,keyctl=1 and restarting it"
+    run_on "$1" pct set "$CTID" --features nesting=1,keyctl=1
+    run_on "$1" pct reboot "$CTID"
+  fi
+}
+
+# ensure_firewall NODE: inbound only Outline, wiki-sync and Syncthing, from
+# the LAN; rules already there are not added twice.
+ensure_firewall() {
+  local fw="/nodes/$1/lxc/$CTID/firewall" have port comment rule
+  have=$(pvesh get "$fw/rules" --output-format json 2>/dev/null |
+    python3 -c 'import json, sys; print(" ".join(str(r.get("dport", "")) for r in json.load(sys.stdin)))' || true)
+  for rule in "3000:Outline (Caddy via Tailscale)" "8090:wiki-sync" "8384:Syncthing GUI" "22000:Syncthing from the hub"; do
+    port=${rule%%:*} comment=${rule#*:}
+    [[ " $have " == *" $port "* ]] ||
+      pvesh create "$fw/rules" --type in --action ACCEPT --proto tcp --dport "$port" --source 192.168.0.0/24 --comment "$comment" --enable 1
+  done
+  pvesh set "$fw/options" --enable 1 --policy_in DROP --policy_out ACCEPT
+}
+
+# tfvar FILE NAME: a value from site.auto.tfvars, without quotes.
+tfvar() {
+  sed -nE "s/^$2 *= *\"?([^\"]*)\"?.*/\1/p" "$1" 2>/dev/null | head -n 1 | tr -d ' '
 }
 
 # wait_network NODE: the CT can reach the Alpine mirror (what the install needs).

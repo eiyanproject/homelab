@@ -85,8 +85,10 @@ storage settings page.
 
 - CT **118** `wiki` on eiyan, `192.168.0.118` (the lab's address rule;
   `scripts/tofu.sh` refuses if taken), Alpine, **unprivileged** with
-  `nesting` + `keyctl` for Docker, made by OpenTofu in `tofu/guests.tf`
-  through `modules/lxc`. 2 cores, 1536 MB RAM, 512 MB swap, **6 GB disk**
+  `nesting` + `keyctl` for Docker. Made with `pct create` by
+  `scripts/create-wiki.sh` and listed in `tofu/host-guests.tf` (changed
+  2026-12-12: the first apply on eiyan was refused, as only root@pam may set
+  `keyctl`). 2 cores, 1536 MB RAM, 512 MB swap, **6 GB disk**
   (owner, 2026-12-11; RAM is Claude's sizing).
 - Ansible role `wiki` (after `base`): Docker, then one compose project in
   `/opt/wiki`:

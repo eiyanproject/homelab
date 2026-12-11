@@ -1,6 +1,6 @@
 """scripts/create-lxc.sh wiki and scripts/update-lxc.sh wiki (create-wiki.sh,
 update-wiki.sh), against stand-ins for Proxmox, the CT and the step scripts.
-State lives in flag files, so a stand-in tofu.sh "makes" CT 118."""
+State lives in flag files, so a stand-in pct create "makes" CT 118."""
 import os
 import unittest
 
@@ -21,7 +21,7 @@ def sandbox(push=True, tools=True, ct=False, installed=False, key=False, ready=T
     steps.mkdir()
     actions = {
         "setup-host.sh": "",
-        "tofu.sh": f'[[ " $* " == *" --yes "* ]] && touch "{st}/ct"',
+        "tofu.sh": "",
         "ansible.sh": f'[[ " $* " == *" --yes "* ]] && touch "{st}/installed"',
     }
     for name, act in actions.items():
@@ -36,10 +36,13 @@ case "$2" in
   /cluster/resources)
     if [ -e "{st}/ct" ]; then echo '[{{"vmid": 118, "node": "eiyan", "type": "lxc"}}]'; else echo '[]'; fi ;;
   /nodes/eiyan/storage/local-lvm/status) echo '{{"avail": 53687091200}}' ;;
+  /nodes/eiyan/lxc/118/config) echo '{{"features": "keyctl=1,nesting=1"}}' ;;
+  */firewall/rules) if [ "$1" = get ]; then echo '[]'; fi ;;
 esac""")
     sb.stub("pct", f"""
 case "$*" in
   "status 118") echo "status: running" ;;
+  "create 118 "*) touch "{st}/ct" ;;
   *"wget -q"*) true ;;
   *"test -x /usr/local/bin/wiki-sync"*) [ -e "{st}/installed" ] ;;
   *"test -s /etc/wiki-sync/api-key"*) [ -e "{st}/key" ] ;;
@@ -90,7 +93,17 @@ class CreateWikiTest(unittest.TestCase):
         sb, env, st = sandbox()
         r = sb.run(CREATE, "wiki", "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ['tofu.sh --target module.guest["wiki"] --yes', "ansible.sh wiki --yes"])
+        self.assertEqual(steps(sb), ['tofu.sh --forget module.guest["wiki"] --yes',
+                                     "tofu.sh -refresh-only --yes", "ansible.sh wiki --yes"])
+        calls = sb.calls()
+        create = next(c for c in calls if c.startswith("pct create 118"))
+        for part in ("pct create 118 local:vztmpl/alpine", "--unprivileged 1", "--features nesting=1,keyctl=1",
+                     "--rootfs local-lvm:6", "--memory 1536", "ip=192.168.0.118/24,gw=192.168.0.1"):
+            self.assertIn(part, create)
+        joined = "\n".join(calls)
+        for port in ("3000", "8090", "8384", "22000"):
+            self.assertIn(f"--dport {port}", joined)
+        self.assertIn("pvesh set /nodes/eiyan/lxc/118/firewall/options --enable 1 --policy_in DROP", joined)
         self.assertIn("the wiki box is up", r.stdout)
         self.assertIn("wiki-sync devkey", r.stdout)
 
@@ -98,7 +111,8 @@ class CreateWikiTest(unittest.TestCase):
         sb, env, _ = sandbox(ct=True, installed=True, key=True)
         r = sb.run(CREATE, "wiki", "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ["ansible.sh wiki --yes"])
+        self.assertEqual(steps(sb), ["tofu.sh -refresh-only --yes", "ansible.sh wiki --yes"])
+        self.assertFalse(any(c.startswith(("pct create", "pct set")) for c in sb.calls()))
         r = sb.run(CREATE, "wiki", env=env)
         self.assertNotIn("TO DO", r.stdout)
 
