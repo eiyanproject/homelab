@@ -150,7 +150,7 @@ main() {
       block, then the OIDC settings, the first sign-in and the Outline API
       key (wiki-sync setkey). Until then wiki-sync waits and /readyz says so.
     - Register wiki-sync (:8090) on both mon LXCs (register-service.sh).
-    - Claude's dev key: pct exec $CTID -- wiki-sync devkey (on $node), into
+    - Claude's dev key: pct exec $CTID -- /usr/local/bin/wiki-sync devkey (on $node), into
       homelab/.dev-wiki-key on the PC.
 NEXT
 }

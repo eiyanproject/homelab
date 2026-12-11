@@ -66,7 +66,7 @@ Then by hand:
    (Actions -> Settings -> GUI).
 2. Register wiki-sync with monitoring on **both** mon LXCs (homelab-monitoring
    `scripts/register-service.sh`, target `192.168.0.118:8090`).
-3. Claude's dev key, while developing: `pct exec 118 -- wiki-sync devkey`
+3. Claude's dev key, while developing: `pct exec 118 -- /usr/local/bin/wiki-sync devkey`
    into `homelab/.dev-wiki-key` on the PC (git-ignored).
 
 Until the login below exists, Outline has no way to sign in, so there is no
@@ -100,7 +100,7 @@ Not done yet. In this order:
 
 4. Sign in at `https://wiki.eiyanproject.com` (the first account is the
    admin). Settings -> API -> new key, then on the node:
-   `pct exec 118 -- wiki-sync setkey` and paste it. The first full sync of
+   `pct exec 118 -- /usr/local/bin/wiki-sync setkey` and paste it. The first full sync of
    ~1,100 pages takes about 5 minutes.
 5. Check: without an Access session
    `curl -sI https://wiki.eiyanproject.com/` answers `302` to
@@ -127,7 +127,8 @@ after. To go back: the `pct rollback 118 pre-ansible-...` line it printed.
 - Logs: VictoriaLogs on mon-eiyan (`hostname:wiki`), tags `wiki-sync`,
   `wiki-outline-1`, `wiki-syncthing-1`; or `/var/log/messages` in the CT.
 - A page deleted in Outline by hand comes back on the next pass; a whole
-  collection too. `wiki-sync once --force` rewrites everything now.
+  collection too. `pct exec 118 -- /usr/local/bin/wiki-sync once --force`
+  rewrites everything now (or **Rewrite every page** on the status page).
 - Lost `/var/lib/wiki-sync/state.json`: the next pass deletes only the
   collections wiki-sync made (their description says so) and builds them
   again (links to pages change once).
