@@ -91,11 +91,18 @@ func (d DockerCLI) Kill(ctx context.Context, id string) error {
 	return err
 }
 
+// PruneCI keeps at most keepCacheBytes of build cache; 0 drops all of it.
+// -a --max-used-space, not --keep-storage: on current Docker that old name means
+// "always keep at least", so it trimmed nothing.
 func (d DockerCLI) PruneCI(ctx context.Context, unused time.Duration, keepCacheBytes int64) error {
+	cache := []string{"docker", "builder", "prune", "-a", "-f", "--max-used-space", fmt.Sprintf("%d", keepCacheBytes)}
+	if keepCacheBytes <= 0 {
+		cache = []string{"docker", "builder", "prune", "-a", "-f"}
+	}
 	cmds := [][]string{
 		{"docker", "container", "prune", "-f", "--filter", "label!=homelab.part=glitchtip"},
 		{"docker", "image", "prune", "-a", "-f", "--filter", fmt.Sprintf("until=%dh", int(unused.Hours())), "--filter", "label!=homelab.keep=1"},
-		{"docker", "builder", "prune", "-f", "--keep-storage", fmt.Sprintf("%d", keepCacheBytes)},
+		cache,
 	}
 	var errs []error
 	for _, c := range cmds {

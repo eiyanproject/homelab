@@ -21,7 +21,9 @@ trap 'result failed "a docker prune failed - see the log"' ERR
 before=$(df -Pk / | awk 'NR==2 {print $4}')
 docker container prune -f --filter 'label!=homelab.part=glitchtip' >/dev/null
 docker image prune -a -f --filter "until=${CLEANUP_UNUSED_HOURS}h" --filter 'label!=homelab.keep=1' >/dev/null
-docker builder prune -f --keep-storage "$KEEP_CACHE_BYTES" >/dev/null
+# -a --max-used-space: without -a only unreferenced cache goes; the old
+# --keep-storage now means "keep at least".
+docker builder prune -a -f --max-used-space "$KEEP_CACHE_BYTES" >/dev/null
 after=$(df -Pk / | awk 'NR==2 {print $4}')
 msg="freed $(( (after - before) / 1024 )) MiB, $(( after / 1024 )) MiB free"
 result ok "$msg"

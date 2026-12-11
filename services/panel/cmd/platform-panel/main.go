@@ -204,6 +204,7 @@ func serve(args []string) error {
 		return s
 	}
 	g := guard.New("/", system.Statfs{}, docker, runners, cfg, time.Now)
+	g.Mark = filepath.Join(*state, "runners-paused-by-guard")
 	mon := web.NewMonitor(docker, runners, *gtURL, time.Now)
 	go g.Run(ctx, 30*time.Second)
 	go mon.Run(ctx, 30*time.Second)

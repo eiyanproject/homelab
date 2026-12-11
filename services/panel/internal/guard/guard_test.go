@@ -3,6 +3,8 @@ package guard
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -116,5 +118,29 @@ func TestOKDoesNothing(t *testing.T) {
 	st := r.tick(8.0, 0)
 	if st.Level != "ok" || st.Trips != 0 || r.run.PauseN != 0 || r.dk.Prunes != 0 {
 		t.Fatalf("state %+v", st)
+	}
+}
+
+// The panel restarts while the guard has the runners paused (an update does
+// that): the new panel must still lift the guard's pause.
+func TestGuardPauseSurvivesARestart(t *testing.T) {
+	r := newRig()
+	r.g.Mark = filepath.Join(t.TempDir(), "runners-paused-by-guard")
+	r.tick(2.0, 0)
+	if _, err := os.Stat(r.g.Mark); err != nil {
+		t.Fatalf("no mark after the guard paused: %v", err)
+	}
+	r.run.St = system.RunnersPaused // what the flag file says after the restart
+
+	mark := r.g.Mark
+	r.g = New("/", r.disk, r.dk, r.run, settings.Defaults, func() time.Time { return r.clock })
+	r.g.Mark = mark
+	r.tick(4.0, time.Second)
+	st := r.tick(4.0, 5*time.Minute+time.Second)
+	if r.run.ResumeN != 1 || st.Paused {
+		t.Fatalf("restarted panel did not resume the guard's pause: %+v resume=%d", st, r.run.ResumeN)
+	}
+	if _, err := os.Stat(mark); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("mark left behind: %v", err)
 	}
 }

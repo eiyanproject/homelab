@@ -10,7 +10,9 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -33,7 +35,11 @@ type State struct {
 }
 
 type Guard struct {
-	Path    string
+	Path string
+	// Mark, when set, is a file that says "the guard paused the runners"
+	// (/var/lib/platform/runners-paused-by-guard), so a restart of the panel
+	// still knows the pause is the guard's to lift.
+	Mark    string
 	disk    system.Disk
 	docker  system.Docker
 	runners system.Runners
@@ -43,6 +49,7 @@ type Guard struct {
 	mu         sync.Mutex
 	st         State
 	aboveSince time.Time
+	loaded     bool
 }
 
 func New(path string, d system.Disk, dk system.Docker, r system.Runners,
@@ -61,6 +68,14 @@ func (g *Guard) State() State {
 func (g *Guard) Tick(ctx context.Context) State {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if !g.loaded {
+		g.loaded = true
+		if g.Mark != "" {
+			if _, err := os.Stat(g.Mark); err == nil {
+				g.st.Paused = true
+			}
+		}
+	}
 	c := g.cfg()
 	upper := uint64(c.GuardUpperGB * gb)
 	lower := uint64(c.GuardLowerGB * gb)
@@ -88,7 +103,8 @@ func (g *Guard) Tick(ctx context.Context) State {
 			slog.Warn("guard: tripped", "level", level, "free_bytes", free)
 		}
 		g.pause(ctx)
-		if err := g.docker.PruneCI(ctx, time.Duration(c.CleanupUnusedDays)*24*time.Hour, 2*gb); err != nil {
+		// Under pressure the build cache goes first, all of it (0).
+		if err := g.docker.PruneCI(ctx, time.Duration(c.CleanupUnusedDays)*24*time.Hour, 0); err != nil {
 			slog.Warn("guard: clean-up", "err", err)
 		}
 		if level == "lower" {
@@ -103,6 +119,7 @@ func (g *Guard) Tick(ctx context.Context) State {
 				slog.Warn("guard: resume", "err", err)
 			} else {
 				g.st.Paused = false
+				g.unmark()
 				slog.Info("guard: free space back, runners resumed", "free_bytes", free)
 			}
 		}
@@ -126,6 +143,20 @@ func (g *Guard) pause(ctx context.Context) {
 		return
 	}
 	g.st.Paused = true
+	if g.Mark != "" {
+		if err := os.WriteFile(g.Mark, []byte(g.now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
+			slog.Warn("guard: mark the pause", "err", err)
+		}
+	}
+}
+
+func (g *Guard) unmark() {
+	if g.Mark == "" {
+		return
+	}
+	if err := os.Remove(g.Mark); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("guard: unmark the pause", "err", err)
+	}
 }
 
 func (g *Guard) killCI(ctx context.Context) {

@@ -131,7 +131,7 @@ class RestoreAndCleanupTest(unittest.TestCase):
         self.assertEqual(calls, [
             "docker container prune -f --filter label!=homelab.part=glitchtip",
             "docker image prune -a -f --filter until=72h --filter label!=homelab.keep=1",
-            "docker builder prune -f --keep-storage 2147483648",
+            "docker builder prune -a -f --max-used-space 2147483648",
         ])
         self.assertIn("cleanup ok", r.stdout)
         self.assertTrue((sb.dir / "state" / "cleanup-last-result").read_text().startswith("ok "))

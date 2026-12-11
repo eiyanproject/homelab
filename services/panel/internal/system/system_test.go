@@ -36,7 +36,7 @@ func TestPruneCIOnlyTouchesCI(t *testing.T) {
 	want := []string{
 		"docker container prune -f --filter label!=homelab.part=glitchtip",
 		"docker image prune -a -f --filter until=72h --filter label!=homelab.keep=1",
-		"docker builder prune -f --keep-storage 2147483648",
+		"docker builder prune -a -f --max-used-space 2147483648",
 	}
 	if strings.Join(x.Calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s", strings.Join(x.Calls, "\n"))
@@ -180,5 +180,15 @@ func TestWriteAtomicRenames(t *testing.T) {
 	left, _ := filepath.Glob(filepath.Join(dir, "sub", ".*tmp*"))
 	if len(left) != 0 {
 		t.Fatalf("temp files left: %v", left)
+	}
+}
+
+func TestPruneCIZeroDropsAllCache(t *testing.T) {
+	x := &FakeExec{}
+	if err := (DockerCLI{X: x}).PruneCI(context.Background(), 72*time.Hour, 0); err != nil {
+		t.Fatal(err)
+	}
+	if last := x.Calls[len(x.Calls)-1]; last != "docker builder prune -a -f" {
+		t.Fatalf("last call %q", last)
 	}
 }
