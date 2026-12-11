@@ -3,30 +3,37 @@
 What waits on the owner, in one list. Plane HOME (state **Needs you**) has
 the same items per ticket; tick them off here and there together.
 
-## To deploy the platform box (docs/PLATFORM.md)
+## Platform box (docs/PLATFORM.md)
 
-- [ ] Make CT 117 privileged: `create-lxc.sh --recreate --yes` on eiyan2
-      (destroys the unprivileged one; the panel login is set up again).
-- [ ] The OMV share in Panel → Settings → Storage (`\\192.168.0.100\<share>`,
-      an OMV user with write access), Test, Save, Mount. The Proxmox CIFS
-      storage added earlier is no longer used by the box; remove it if
-      nothing else uses it.
-- [ ] `age-keygen`: private key into the password manager, public key kept
-      for the panel.
+Still to do:
+
+- [ ] Panel -> Settings -> Storage: backup folder `server/backups`, Save
+      (the last change did not save; backups still go to `/mnt/omv/backups`).
+- [ ] Remove the Proxmox CIFS storage added earlier, if nothing else uses
+      it (the box mounts the share itself).
+- [ ] GlitchTip: a project per app, its DSN into that app's `.env`; pick
+      the first app.
+- [ ] GlitchTip -> Alerts -> webhook to ntfy; a test error reaches the phone.
+- [ ] The five rehearsals in docs/PLATFORM.md, with dates.
+
+Done:
+
 - [x] GitHub fine-grained token (Administration: read and write on the
       runner's repos); `create-lxc.sh` asks for it.
 - [x] Repo public; `create-lxc.sh` by curl made the checkout and deploy key.
 - [x] On the host: `create-lxc.sh --yes` (CT, install, panel login with its
       TOTP key, the host-timer key, the token timer) - 2026-12-10.
-- [ ] Panel -> Settings: the `age1...` public key, the repo list.
-- [ ] GlitchTip superuser (`manage.py createsuperuser`), organization,
-      projects, DSNs into each app's `.env`.
-- [ ] Register `platform` (`:8080`) and `glitchtip` (`:8000`) on both mon
-      LXCs (`register-service.sh`).
-- [ ] GlitchTip -> Alerts -> webhook to ntfy; a test error reaches the phone.
-- [ ] Repository variable `RUNS_ON` = `["self-hosted","homelab"]`, then
-      start **Samples** by hand on the box (docs/CI.md, "still to prove").
-- [ ] The five rehearsals in docs/PLATFORM.md, with dates.
+- [x] CT 117 privileged (`create-lxc.sh --recreate --yes`).
+- [x] The OMV share in Panel -> Settings -> Storage, mounted.
+- [x] `age-keygen`: private key in the password manager, public key in the
+      panel; a backup decrypted and restore-tested.
+- [x] Panel -> Settings: the repo list; the runner is online on GitHub.
+- [x] GlitchTip superuser and organization.
+- [x] `platform` (`:8080`) and `glitchtip` (`:8000`) registered on both mon
+      LXCs.
+- [x] Repository variable `RUNS_ON`; **Samples** passed on the box
+      (go, rust, typescript, python) - 2026-12-11.
+- [x] Update drain proved on the box - 2026-12-11.
 
 ## Optional
 
@@ -41,3 +48,4 @@ the same items per ticket; tick them off here and there together.
   already serves backups and audit; keys come from `platform-panel addkey`
   until the Keys page).
 - Command Center's side: its key and the platform card.
+- Security phase: `platform_dev_exec: false`, delete the `claude-dev` key.
