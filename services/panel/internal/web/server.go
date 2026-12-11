@@ -45,6 +45,8 @@ type Deps struct {
 	Throttle *auth.Throttle
 	Monitor  *Monitor
 	Share    ShareManager
+	// DevExec, when set, adds POST /api/v1/dev/exec (development only).
+	DevExec DevExecFunc
 
 	// GlitchtipURL is checked by /readyz and the monitor (any answer below 500).
 	GlitchtipURL string
@@ -148,6 +150,9 @@ func New(d Deps) (*Server, error) {
 		}
 		add("POST", "/api/v1/actions/"+a, auth.LevelOperate, a, s.apiAction)
 		add("POST", "/actions/"+a, auth.LevelOperate, a, s.formAction)
+	}
+	if d.DevExec != nil {
+		add("POST", "/api/v1/dev/exec", auth.LevelOperate, devExecAction, s.apiDevExec)
 	}
 	for _, r := range s.routes {
 		s.table = append(s.table, r.Route)

@@ -12,5 +12,7 @@ coverage.out
 .venv/
 docs/IMPORT-GENERATE.log
 .env
+# Claude's development key for the panel's /api/v1/dev/exec (docs/PLATFORM.md)
+.dev-panel-key
 secrets.env
 tofu/.terraform.lock.hcl

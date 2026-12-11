@@ -18,3 +18,8 @@ platform_glitchtip_url: "http://{{ guest_ip }}:8000"
 # Where the backup reports its success time: both mon LXCs. The dev box
 # (dev/) sets [] so it never writes into the real monitoring.
 platform_vm_urls: ["http://192.168.0.200:8428", "http://192.168.0.201:8428"]
+
+# Development only: the panel's POST /api/v1/dev/exec, for a key with the
+# dev_exec action (Claude checks and fixes the box itself). The security
+# phase sets this false and deletes the key (docs/PLATFORM.md).
+platform_dev_exec: true

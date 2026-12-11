@@ -180,6 +180,21 @@ Turning it off: until the Keys page exists, run `pct exec 117 -- sqlite3
 /var/lib/platform/panel.db "UPDATE api_keys SET enabled = 0 WHERE name = 'command-center'"`
 (`enabled = 1` turns it back on).
 
+**Development: Claude's command key** (until the security phase). With
+`platform_dev_exec: true` (Ansible default for now) the panel answers
+`POST /api/v1/dev/exec` with `{"cmd": "...", "timeout_s": 60}`: the command
+runs as root on the box and the answer carries its exit code and output (at
+most 1 MiB, 30 minutes). Only a key with `dev_exec` may call it, never a
+browser session; each command is in the audit log. Made once:
+
+```bash
+pct exec 117 -- platform-panel addkey --name claude-dev --actions read,dev_exec
+```
+
+The key goes in `homelab/.dev-panel-key` on the owner's PC (git-ignored).
+**Security phase:** set `platform_dev_exec: false`, run `update-lxc.sh`, and
+turn the key off as above.
+
 ### Monitoring
 
 Register both on both mon LXCs, from each node's homelab-monitoring checkout:

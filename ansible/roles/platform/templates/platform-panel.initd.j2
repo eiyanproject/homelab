@@ -4,7 +4,7 @@ description="platform control panel on :8080"
 
 supervisor=supervise-daemon
 command=/usr/local/bin/platform-panel
-command_args="serve --listen :8080 --db /var/lib/platform/panel.db --glitchtip-url http://127.0.0.1:8000/ --vm-urls={{ platform_vm_urls | join(',') }}"
+command_args="serve --listen :8080 --db /var/lib/platform/panel.db --glitchtip-url http://127.0.0.1:8000/ --vm-urls={{ platform_vm_urls | join(',') }}{{ ' --dev-exec' if platform_dev_exec else '' }}"
 respawn_delay=5
 respawn_max=0
 output_logger="logger -t platform-panel"

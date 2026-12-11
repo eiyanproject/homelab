@@ -27,6 +27,9 @@ cd /opt/runner
 # No --disableupdate: GitHub stops sending jobs to a runner that falls too far
 # behind, so a new release updates in place (bump RUNNER_VERSION to skip that).
 
-# sg: start the runner in the docker group added above (this shell predates it).
-if [[ -S /var/run/docker.sock ]]; then exec sg dockerhost -c ./run.sh; fi
+# Start the runner with the docker group added above (this shell predates it):
+# setpriv --init-groups re-reads /etc/group. Ubuntu has no sg.
+if [[ -S /var/run/docker.sock ]]; then
+  exec sudo --preserve-env setpriv --reuid=runner --regid=runner --init-groups ./run.sh
+fi
 exec ./run.sh

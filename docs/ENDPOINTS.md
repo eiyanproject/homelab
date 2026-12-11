@@ -33,6 +33,7 @@ that adds, moves or removes one.
 | OMV share user and password | The OMV account the panel mounts the share with (write access to that share only) | Entered in Panel → Settings → Storage; stored in CT 117 `/var/lib/platform/panel.db` (mode 600), `share` table; never returned by the API or pages. Owner's copy: password manager |
 | `PLATFORM_READ_KEY` | The panel's `host-timer` API key: reads `/api/v1/runner/repos` and nothing else; `runner-token.sh` uses it | `/etc/homelab/secrets.env` on the Proxmox host; only its sha256 is in the panel's database |
 | Command Center's panel key | API key `command-center`: read + back up, restore test, clean up, pause/resume runners; no settings | Command Center's own `.env` (when its side is built); only its sha256 is in the panel's database |
+| Claude's panel dev key (development only) | API key `claude-dev`: read + `dev_exec`, runs commands as root on CT 117 through `POST /api/v1/dev/exec` while `platform_dev_exec` is on; turned off in the security phase | The owner's PC, `homelab/.dev-panel-key` (git-ignored); only its sha256 is in the panel's database |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |
 | Backup `age` key pair | Encrypts the nightly backups on OMV | Public key: panel settings (not secret). **Private key: the owner's password manager only** - the box can't read its own backups |
 
@@ -44,4 +45,4 @@ that adds, moves or removes one.
 | `runner` (uid 1001) | The job user inside the runner image; has the Docker socket, so jobs are root on the box (accepted risk, docs/PLATFORM.md) |
 | GlitchTip superuser | The owner's GlitchTip account (password manager) |
 | Panel owner | The one panel login (see above) |
-| API keys | `host-timer`, `command-center` (see above); made with `platform-panel addkey` |
+| API keys | `host-timer`, `command-center`, `claude-dev` (see above); made with `platform-panel addkey` |

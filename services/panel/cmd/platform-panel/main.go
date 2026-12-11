@@ -131,7 +131,7 @@ func addkey(args []string, stdout io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	allowed := append([]string{"read", "runner_repos"}, ops.Actions...)
+	allowed := append([]string{"read", "runner_repos", "dev_exec"}, ops.Actions...)
 	var list []string
 	for _, a := range strings.Split(*acts, ",") {
 		if a = strings.TrimSpace(a); a == "" {
@@ -166,6 +166,7 @@ func serve(args []string) error {
 	state := fs.String("state", "/var/lib/platform", "folder for the scripts' results and the pause flag")
 	gtURL := fs.String("glitchtip-url", "http://127.0.0.1:8000/", "GlitchTip, for the health check")
 	localDump := fs.String("local-dump", "/srv/glitchtip/backups/latest.dump", "the local unencrypted dump")
+	devExec := fs.Bool("dev-exec", false, "development only: POST /api/v1/dev/exec runs commands for a dev_exec key")
 	vmURLs := fs.String("vm-urls", ops.DefaultPaths().VMURLs, "VictoriaMetrics the backup reports to, comma or space separated; empty: none (a dev box)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -222,9 +223,14 @@ func serve(args []string) error {
 		}
 	}()
 
-	h, err := web.New(web.Deps{Store: st, Ops: o, Guard: g, Docker: docker, Mount: mount, Runners: runners,
+	deps := web.Deps{Store: st, Ops: o, Guard: g, Docker: docker, Mount: mount, Runners: runners,
 		Sessions: auth.NewSessions(8*time.Hour, 24*time.Hour), Throttle: auth.NewThrottle(), Monitor: mon, Share: smb,
-		GlitchtipURL: *gtURL, StateDir: *state, LocalDump: *localDump, Version: version, Commit: commit})
+		GlitchtipURL: *gtURL, StateDir: *state, LocalDump: *localDump, Version: version, Commit: commit}
+	if *devExec {
+		deps.DevExec = web.ShellExec
+		slog.Warn("development: POST /api/v1/dev/exec is on (serve --dev-exec)")
+	}
+	h, err := web.New(deps)
 	if err != nil {
 		return err
 	}
