@@ -116,8 +116,10 @@ func TestLoopSyncsAfterFilesSettleAndOnKick(t *testing.T) {
 	r := newRig(t, false)
 	r.setKey(t, "api-key", "k")
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.s.Loop(ctx)
+	done := make(chan struct{})
+	go func() { r.s.Loop(ctx); close(done) }()
+	// Stop the loop before t.TempDir is removed: a pass may still be writing.
+	t.Cleanup(func() { cancel(); <-done })
 	waitFor(t, func() bool { return r.o.DocByTitle("a") != nil })
 	if err := os.WriteFile(filepath.Join(r.dir, "vaults", "V", "b.md"), []byte("b"), 0o644); err != nil {
 		t.Fatal(err)

@@ -113,7 +113,7 @@
 # Folders the hub shares land under /srv/vaults, receive-only, and a device
 # added later auto-accepts them (docs/WIKI.md). Set through Syncthing's own
 # CLI, so it is right whatever the GUI changed.
-- name: Syncthing defaults (receive-only into /srv/vaults)
+- name: Syncthing defaults (receive-only into /srv/vaults, no browser)
   ansible.builtin.shell: |
     set -eu
     # STGUIADDRESS (compose) would make the CLI ask for an API key as well.
@@ -127,10 +127,14 @@
       sleep 2
     done
     changed=no
-    for kv in "folder type receiveonly" "folder path /srv/vaults" "device auto-accept-folders true"; do
+    # start-browser off: there is no browser in the container (a log error
+    # on every start otherwise).
+    for kv in "defaults folder type receiveonly" "defaults folder path /srv/vaults" \
+      "defaults device auto-accept-folders true" "options start-browser false"; do
       set -- $kv
-      cur=$(st config defaults "$1" "$2" get)
-      if [ "$cur" != "$3" ]; then st config defaults "$1" "$2" set "$3"; changed=yes; fi
+      if [ "$1" = options ]; then key=(options "$2"); val=$3; else key=(defaults "$2" "$3"); val=$4; fi
+      cur=$(st config "${key[@]}" get)
+      if [ "$cur" != "$val" ]; then st config "${key[@]}" set "$val"; changed=yes; fi
     done
     echo "changed=$changed"
   args:
