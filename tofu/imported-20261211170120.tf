@@ -1766,6 +1766,7 @@ resource "proxmox_virtual_environment_vm" "vm_101" {
   network_device = [{
     bridge       = "vmbr0"
     disconnected = false
+    enabled      = true
     firewall     = false
     mac_address  = "BC:24:11:32:A5:6D"
     model        = "virtio"
