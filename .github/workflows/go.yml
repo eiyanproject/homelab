@@ -39,7 +39,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: ${{ inputs.working-directory || '.' }}/go.mod
+          # The newest stable Go, not go.mod's minimum: security fixes land in
+          # point releases (govulncheck fails on the older one).
+          go-version: stable
+          check-latest: true
           cache-dependency-path: ${{ inputs.working-directory || '.' }}/go.sum
       - name: Format
         run: |

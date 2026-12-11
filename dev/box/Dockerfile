@@ -7,4 +7,6 @@ RUN apk add --no-cache openrc python3 bash \
  && sed -i '/getty/d' /etc/inittab \
  # Proxmox writes this file into a CT; Docker sets eth0 up itself.
  && printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet manual\n' > /etc/network/interfaces
+# Root on purpose: OpenRC boots as PID 1 here, as in a real CT. Dev only.
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["/sbin/init"]
