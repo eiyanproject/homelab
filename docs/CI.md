@@ -10,7 +10,7 @@ integration (optional) -> dependency audit -> Semgrep. Every one also has
 | `python.yml` | ruff format --check, ruff check, mypy, pytest --cov with `coverage-min`, optional integration, pip-audit, Semgrep |
 | `rust.yml` | cargo fmt --check, clippy -D warnings, build, cargo-llvm-cov `--fail-under-lines`, optional integration, cargo audit, Semgrep |
 | `go.yml` | gofmt -l (fails on output), go vet, golangci-lint, build, go test -cover with a gate, optional integration, govulncheck, Semgrep |
-| `typescript.yml` | eslint, tsc --noEmit, build, unit tests, optional Playwright smoke test (Chromium), npm audit, Semgrep |
+| `typescript.yml` | eslint (or the repo's own linter, via `lint-command`), tsc --noEmit, build, unit tests, optional Playwright smoke test (Chromium), npm audit, Semgrep |
 | `mutation.yml` | weekly: cargo-mutants / mutmut / gremlins; lists survivors in the run summary, never blocks |
 
 ## Calling one

@@ -8,6 +8,9 @@
 #       uses: eiyanproject/homelab/.github/workflows/typescript.yml@main
 #       with:
 #         playwright: true
+#
+# A repo that already has its own linter passes it as lint-command, e.g.
+# `npm run lint` for oxlint; the default is eslint.
 name: TypeScript checks
 
 on:
@@ -15,6 +18,7 @@ on:
     inputs:
       working-directory: { type: string, default: "." }
       node-version: { type: string, default: "lts/*" }
+      lint-command: { type: string, default: "npx --no-install eslint ." }
       test-command: { type: string, default: "npm test --if-present" }
       playwright: { type: boolean, default: false, description: "Run npx playwright test (the config's webServer starts the app)" }
       audit-level: { type: string, default: "high" }
@@ -42,7 +46,9 @@ jobs:
       - name: Install (the newest versions; a lock file, if the repo keeps one, is followed)
         run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
       - name: Lint
-        run: npx --no-install eslint .
+        env:
+          CMD: ${{ inputs.lint-command || 'npx --no-install eslint .' }}
+        run: eval "$CMD"
       - name: Types
         run: npx --no-install tsc --noEmit
       - name: Build
