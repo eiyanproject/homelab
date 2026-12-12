@@ -11,8 +11,12 @@ Still to do:
       (the last change did not save; backups still go to `/mnt/omv/backups`).
 - [ ] Remove the Proxmox CIFS storage added earlier, if nothing else uses
       it (the box mounts the share itself).
-- [ ] GlitchTip: a project per app, its DSN into that app's `.env`; pick
-      the first app.
+- [ ] GlitchTip DSNs into the apps' `.env`: the `web-video-editor` and
+      `catalog` projects exist and both apps report server and browser errors
+      once `SENTRY_DSN` is set (2026-12-13). Still to do: copy each DSN
+      (GlitchTip → project → Settings → Client Keys) into
+      `/opt/web-video-editor/.env` and catalog-api's `deploy/.env`, then
+      re-run each app's installer.
 - [ ] GlitchTip -> Alerts -> webhook to ntfy; a test error reaches the phone.
 - [ ] The five rehearsals in docs/PLATFORM.md, with dates.
 
