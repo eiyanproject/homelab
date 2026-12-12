@@ -1,7 +1,7 @@
 # The platform box (CT 117)
 
 One Alpine container, CT 117 `platform` on eiyan2 (4 cores, 3 GiB RAM,
-512 MiB swap, 12 GB disk), runs the **self-hosted GitHub Actions runner** and
+512 MiB swap, 16 GB disk), runs the **self-hosted GitHub Actions runner** and
 **GlitchTip** on one Docker engine, plus a **control panel** on `:8080`.
 Design: [the spec](superpowers/specs/2026-12-09-platform-box-design.md).
 
@@ -44,6 +44,15 @@ old files come back and the old settings stay.
 5 minutes above the upper floor, unless the owner paused them. It never
 touches GlitchTip's containers. A free-space reading that fails counts as low.
 
+The disk was 12 GB until 2026-12-13, when one catalog-api run (pinned Rust
+toolchain 0.8 GB, crate sources 0.4 GB, build plus coverage build 5-6 GB)
+pushed free space under the upper floor and the guard stopped the job. It was
+grown on the host with `pct resize 117 rootfs 16G` (online, no data lost);
+`create-lxc.sh` makes new ones at 16 GB but never resizes an existing CT. On
+16 GB that run used 6.5 GB at its peak (free space 11.0 GB down to 4.4 GB,
+sampled every 15 s), so it fits one such run at a time, not two Rust jobs at
+once.
+
 ## Set it up
 
 Hand steps first (once):
@@ -81,7 +90,7 @@ so after a failure it is run again and carries on where it stopped:
 | 0 push access | only if the checkout can't push yet: makes `/root/.ssh/homelab_deploy`, shows its public half to add in GitHub (Deploy keys, write access), waits for Enter. OpenTofu pushes its encrypted state |
 | 1 host tools | `setup-host.sh --yes` (OpenTofu, Ansible, Proxmox token, Alpine template) |
 | 2 GitHub token | asks for it without echo, saves `GH_RUNNER_PAT` in `/etc/homelab/secrets.env` |
-| 3 the CT | `pct create` on eiyan2 (checks the space first): **privileged**, `nesting=1,mount=cifs`, 4 cores, 3 GiB + 512 MiB swap, 12 GB on local-lvm, `192.168.0.117`, on at boot; firewall input DROP except 8000 and 8080 from 192.168.0.0/24. On later runs it only checks the features are still there |
+| 3 the CT | `pct create` on eiyan2 (checks the space first): **privileged**, `nesting=1,mount=cifs`, 4 cores, 3 GiB + 512 MiB swap, 16 GB on local-lvm, `192.168.0.117`, on at boot; firewall input DROP except 8000 and 8080 from 192.168.0.0/24. On later runs it only checks the features are still there |
 | 4 install | `ansible.sh platform --yes` (snapshot first; Docker, `cifs-utils`, GlitchTip, runner image, panel), then waits for `/readyz`. The role adds a boot service, `cgroup-delegate`, that hands the cgroup v2 controllers down inside the LXC; without it Docker can't set memory limits (`memory.max: no such file`) |
 | 5 panel login | asks for a password (12 characters or more), runs `platform-panel adduser`, which prints the TOTP key once: add it to the authenticator app |
 | 6 host-timer key | `platform-panel addkey --name host-timer --actions runner_repos`, saved as `PLATFORM_READ_KEY` without showing it (made again if the panel no longer has it) |
@@ -302,7 +311,7 @@ scripts/update-lxc.sh --yes    # pull, snapshot pre-ansible-<UTC>, apply, wait f
 It runs `scripts/ansible.sh platform` (check mode, or `--yes`), which can also
 be run on its own.
 
-**An update never shares the disk with a CI job** (the 12 GB disk holds one
+**An update never shares the disk with a CI job** (the 16 GB disk holds one
 or the other). Before changing anything the role runs
 `/opt/platform/runners.sh drain`: the runners' pause flag goes on, an idle
 runner stops at once, a running job finishes first (the job worker,
