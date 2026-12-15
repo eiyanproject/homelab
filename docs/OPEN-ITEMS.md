@@ -66,11 +66,9 @@ Done:
   `wiki_dev_exec: false`, delete the wiki dev key.
 - Alert rules for the wiki in homelab-monitoring (wiki-sync `/readyz` down,
   no successful pass for 1 h).
-- After-update checks (owner's pick, parked 2026-12-13): a read-only
-  `scripts/smoke.sh` in each app repo (health, running version, main
-  page, one real action); `update-lxc.sh` runs it at the end, snapshots
-  by default, and on failure names the failed check and prints the
-  rollback command (no automatic rollback); CI runs it against the
-  Docker dev copy; the update playbook reuses it. Systems: command-center,
-  homelab, homelab-monitoring, learnbox, recipe-catalog, vault-loop,
-  vnc-gateway, catalog-api/ui, web-video-editor, kakeibo.
+- After-update checks: built 2026-12-15 for homelab, command-center,
+  homelab-monitoring, learnbox and recipe-catalog, with the update playbook
+  and Command Center's "Update systems" action (docs/UPDATES.md). Still to
+  do: catalog-api/ui, web-video-editor, vault-loop, vnc-gateway and kakeibo,
+  each once it has a host-side `update-lxc.sh`; then add it to
+  `ansible/update-systems.json` and to the action's choices.

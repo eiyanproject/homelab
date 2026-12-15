@@ -75,7 +75,10 @@ jobs:
         with:
           python-version: "3.x"
       - name: script tests
-        run: python -m unittest discover -s tests -v
+        run: |
+          # ansible-core runs the update playbook against a fake ssh/curl.
+          pip install -q ansible-core
+          python -m unittest discover -s tests -v
 
   semgrep:
     runs-on: ${{ fromJSON(vars.RUNS_ON || '["ubuntu-latest"]') }}

@@ -1,0 +1,33 @@
+---
+# Updates the owner's systems one at a time, each with its own update-lxc.sh
+# on the node that holds its container. Every update-lxc.sh snapshots first
+# and ends with its after-update check (scripts/smoke.sh), so its exit code
+# says whether the system still works. The first failure stops the run and
+# is sent to ntfy (NTFY_URL in /etc/homelab/secrets.env); nothing is rolled
+# back by itself. The list and order: ansible/update-systems.json.
+#   scripts/ansible.sh update --yes                     # every system
+#   scripts/ansible.sh update --yes -e only=learnbox    # one system
+# Command Center's "Update systems" action runs exactly this.
+- name: Update systems
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../update-systems.json
+  vars:
+    ansible_connection: local
+    only: all
+    update_ssh: ssh
+    update_names: "{{ update_systems | map(attribute='name') | list }}"
+    update_selected: "{{ update_systems if only == 'all' else update_systems | selectattr('name', 'equalto', only) | list }}"
+  tasks:
+    - name: Refuse a system that is not in the list
+      ansible.builtin.assert:
+        that: only == 'all' or only in update_names
+        fail_msg: "unknown system {{ only }}; one of: all, {{ update_names | join(', ') }}"
+        quiet: true
+
+    - name: Update each system, each of its containers in order
+      ansible.builtin.include_tasks: tasks/update-guest.yml
+      loop: "{{ update_selected | subelements('guests') }}"
+      loop_control:
+        label: "{{ item.0.name }} / {{ item.1 }}"

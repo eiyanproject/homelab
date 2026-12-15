@@ -12,6 +12,11 @@
 # arguments go to ansible-playbook as they are. With --yes, every container the
 # run targets gets a snapshot pre-ansible-<UTC time> first (the newest 3 are
 # kept), and the pct rollback command is printed.
+#
+# `update` (ansible/playbooks/update.yml) is the exception: it runs each
+# system's own update-lxc.sh, which snapshots, and ntfy gets NTFY_URL from the
+# secrets file when a system fails its after-update check.
+#   scripts/ansible.sh update --yes [-e only=learnbox]
 set -euo pipefail
 
 OPT=${HOMELAB_OPT:-/opt/homelab}
@@ -82,7 +87,9 @@ main() {
   local ap="$OPT/venv/bin/ansible-playbook"
   trust_nodes
 
-  if [[ "$confirm" == yes ]]; then
+  # The update playbook runs each system's own update-lxc.sh, which takes its
+  # own snapshot; it targets no container itself.
+  if [[ "$confirm" == yes && "$playbook" != update ]]; then
     say "snapshots before applying"
     local targets
     mapfile -t targets < <("$ap" -i inventory/hosts.yml "playbooks/$playbook.yml" --list-hosts "${args[@]}" |

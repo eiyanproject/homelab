@@ -101,6 +101,19 @@ class AnsibleScriptTest(unittest.TestCase):
         self.assertFalse(any(c.startswith("pct") for c in calls))
         self.assertTrue(any("--check" in c for c in calls if c.startswith("ansible-playbook")))
 
+    def test_update_playbook_takes_no_snapshot_of_its_own(self):
+        # Each system's update-lxc.sh snapshots its container itself.
+        sb, env = ansible_sandbox()
+        r = sb.run(ANSIBLE, "update", "--yes", "-e", "only=learnbox", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = sb.calls()
+        self.assertFalse(any(c.startswith("pct snapshot") for c in calls), calls)
+        self.assertFalse(any("--list-hosts" in c for c in calls), calls)
+        run = [c for c in calls if c.startswith("ansible-playbook")]
+        self.assertEqual(len(run), 1)
+        self.assertIn("playbooks/update.yml", run[0])
+        self.assertIn("-e only=learnbox", run[0])
+
     def test_ansible_keeps_three_snapshots(self):
         old = [f"pre-ansible-2026120{d}T000000Z" for d in range(1, 6)]
         sb, env = ansible_sandbox(snapshots=old)

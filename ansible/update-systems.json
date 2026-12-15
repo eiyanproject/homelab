@@ -1,0 +1,26 @@
+{
+  "update_systems": [
+    {
+      "name": "learnbox",
+      "guests": ["learnbox"],
+      "checkout": {"dir": "/home/scripts/learnbox", "repo": "https://github.com/eiyanproject/learnbox.git"},
+      "command": "bash /home/scripts/learnbox/scripts/update-lxc.sh --ctid {vmid} --snapshot --yes"
+    },
+    {
+      "name": "recipe-catalog",
+      "guests": ["cookcatalog"],
+      "checkout": {"dir": "/home/scripts/recipe-catalog", "repo": "https://github.com/eiyanproject/recipe-catalog.git"},
+      "command": "bash /home/scripts/recipe-catalog/scripts/update-lxc.sh --ctid {vmid} --snapshot --yes"
+    },
+    {
+      "name": "homelab-monitoring",
+      "guests": ["mon_eiyan", "mon_eiyan2"],
+      "command": "/home/scripts/monitoring/scripts/update-lxc.sh --ctid {vmid} --snapshot --yes"
+    },
+    {
+      "name": "homelab",
+      "guests": ["platform"],
+      "command": "/home/scripts/homelab/scripts/update-lxc.sh --yes"
+    }
+  ]
+}

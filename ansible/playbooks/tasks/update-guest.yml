@@ -1,0 +1,67 @@
+---
+# One container of one system (item.0 = the system, item.1 = its guest).
+- name: "Update one container: {{ item.0.name ~ ' / ' ~ item.1 }}"
+  vars:
+    node_ip: "{{ hostvars[item.1].ansible_host }}"
+    vmid: "{{ hostvars[item.1].proxmox_vmid }}"
+    prep: >-
+      {%- if item.0.checkout is defined -%}
+      test -d {{ item.0.checkout.dir }}/.git || git clone -q {{ item.0.checkout.repo }} {{ item.0.checkout.dir }};
+      git -C {{ item.0.checkout.dir }} pull --ff-only -q &&
+      {% endif -%}
+  block:
+    - name: "Run the system's update-lxc.sh on the node: {{ hostvars[item.1].guest_node }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ update_ssh }}"
+          - -o
+          - BatchMode=yes
+          - "root@{{ node_ip }}"
+          - "{{ prep }} {{ item.0.command | replace('{vmid}', vmid | string) }}"
+      register: update_run
+      changed_when: true
+
+    - name: "Output: {{ item.0.name ~ ' / ' ~ item.1 }}"
+      ansible.builtin.debug:
+        var: update_run.stdout_lines
+
+  rescue:
+    - name: Collect what went wrong
+      ansible.builtin.set_fact:
+        update_lines: "{{ (ansible_failed_result.stdout_lines | default([])) + (ansible_failed_result.stderr_lines | default([])) }}"
+
+    - name: Show the end of the output (the FAIL line and the rollback command)
+      ansible.builtin.debug:
+        var: update_lines[-25:]
+
+    - name: Build the alert
+      ansible.builtin.set_fact:
+        update_alert: >-
+          homelab update stopped at {{ item.0.name }} ({{ item.1 }}, CT {{ vmid }}).
+          {{ update_lines | select('search', 'FAIL |error|rollback|To go back') | list | join(' | ') | truncate(900) }}
+
+    - name: Send the alert to ntfy
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -fsS
+          - -m
+          - "10"
+          - -H
+          - "Title: homelab update failed"
+          - -d
+          - "{{ update_alert }}"
+          - "{{ lookup('ansible.builtin.env', 'NTFY_URL') }}"
+      when: lookup('ansible.builtin.env', 'NTFY_URL') | length > 0
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Say the alert was skipped
+      ansible.builtin.debug:
+        msg: "alert skipped (no NTFY_URL) - add NTFY_URL=... to /etc/homelab/secrets.env"
+      when: lookup('ansible.builtin.env', 'NTFY_URL') | length == 0
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: "{{ update_alert }}"

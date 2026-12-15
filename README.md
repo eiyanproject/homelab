@@ -6,6 +6,7 @@ The shared platform for the homelab (Plane project HOME, built from MON-20):
 |---|---|---|
 | `tofu/` | OpenTofu (bpg/proxmox) describing the guests; new guests come from `modules/lxc`, existing ones by import. State committed encrypted. | [docs/SETUP.md](docs/SETUP.md), [docs/IMPORT.md](docs/IMPORT.md), [docs/NEW-SYSTEM.md](docs/NEW-SYSTEM.md) |
 | `ansible/` | In-guest configuration through `pct exec` on the node: the `base` role for every container, plus `platform` | [docs/SETUP.md](docs/SETUP.md) |
+| `ansible/playbooks/update.yml` | Updates the owner's systems in turn, each with its own `update-lxc.sh` and after-update check; stops at the first failure (Command Center's "Update systems") | [docs/UPDATES.md](docs/UPDATES.md) |
 | `.github/workflows/` | Reusable CI for Python, Rust, Go, TypeScript (+Playwright), weekly mutation tests, and this repo's own CI | [docs/CI.md](docs/CI.md) |
 | `services/` | The platform box, CT 117 (Alpine): the self-hosted runner (`runner/`), GlitchTip (`glitchtip/`), the control panel (`panel/`, Go) and the backup / clean-up scripts (`platform/`) | [docs/PLATFORM.md](docs/PLATFORM.md) |
 | `services/wiki`, `services/wiki-sync` | The wiki box, CT 118 (Alpine, eiyan): Outline + Syncthing receiving the vaults, and `wiki-sync` (Go) writing them into Outline | [docs/WIKI.md](docs/WIKI.md) |
