@@ -8,6 +8,8 @@
 #      only when its code changed, and never writes a setting the panel owns
 #   5. waits for the panel's /readyz; if it does not come back, says so and
 #      points at the snapshot
+#   6. runs the after-update check (scripts/smoke.sh); on a failure it names
+#      the check and points at the snapshot. It never rolls back by itself.
 #
 # RUN THIS ON THE PROXMOX HOST, as root, from the checkout create-lxc.sh made:
 #
@@ -95,6 +97,9 @@ main() {
   for ((i = 0; i < 180; i += 5)); do
     if curl -fsS -m 3 -o /dev/null "$PANEL/readyz" 2>/dev/null; then
       say "done - $PANEL is up ($(curl -fsS -m 5 "$PANEL/metrics" 2>/dev/null | sed -nE 's/^platform_build_info\{.*commit="([^"]*)".*/\1/p' || true))"
+      say "after-update check"
+      "$steps/smoke.sh" "$PANEL" ||
+        die "after-update check failed (the FAIL line above). The update is in place; to go back, use the pct rollback command printed above"
       return 0
     fi
     sleep "${HOMELAB_WAIT_STEP:-5}"

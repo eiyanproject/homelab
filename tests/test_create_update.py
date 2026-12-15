@@ -14,12 +14,14 @@ KEY = "pk_" + "A" * 43
 
 
 def sandbox(push=True, tools=True, pat=True, ct=False, unpriv=False, installed=False,
-            owner=False, read_key=False, timer=False, ready=True, features="mount=cifs,nesting=1"):
+            owner=False, read_key=False, timer=False, ready=True, features="mount=cifs,nesting=1",
+            smoke_ok=True):
     sb = Sandbox()
     st = sb.dir / "state"
     st.mkdir()
     for name, on in (("ct", ct), ("fw", ct), ("unpriv", unpriv), ("installed", installed),
-                     ("owner", owner), ("key", read_key), ("timer", timer), ("ready", ready)):
+                     ("owner", owner), ("key", read_key), ("timer", timer), ("ready", ready),
+                     ("smokefail", not smoke_ok)):
         if on:
             (st / name).touch()
 
@@ -31,6 +33,7 @@ def sandbox(push=True, tools=True, pat=True, ct=False, unpriv=False, installed=F
         "tofu.sh": "",
         "ansible.sh": f'[[ " $* " == *" --yes "* ]] && touch "{st}/installed"',
         "runner-token.sh": f'[[ " $* " == *" --yes "* ]] && touch "{st}/timer"',
+        "smoke.sh": f'if [ -e "{st}/smokefail" ]; then echo "FAIL parts: glitchtip is not up"; exit 1; fi',
     }
     for name, act in actions.items():
         p = steps / name
@@ -145,7 +148,7 @@ class CreateTest(unittest.TestCase):
         calls = sb.calls()
         create = next(c for c in calls if c.startswith("pct create 117"))
         for part in ("pct create 117 local:vztmpl/alpine", "--unprivileged 0", "--features nesting=1,mount=cifs",
-                     "--rootfs local-lvm:12", "ip=192.168.0.117/24,gw=192.168.0.1", "--onboot 1"):
+                     "--rootfs local-lvm:16", "ip=192.168.0.117/24,gw=192.168.0.1", "--onboot 1"):
             self.assertIn(part, create)
         self.assertIn("pvesh set /nodes/eiyan2/lxc/117/firewall/options --enable 1 --policy_in DROP", "\n".join(calls))
         self.assertEqual(sum("firewall/rules --type in" in c for c in calls), 2)
@@ -284,8 +287,16 @@ class UpdateTest(unittest.TestCase):
         sb, env, _ = sandbox(ct=True)
         r = sb.run(UPDATE, "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(steps(sb), ["ansible.sh platform --yes"])
+        self.assertEqual(steps(sb), ["ansible.sh platform --yes", "smoke.sh http://192.168.0.117:8080"])
         self.assertIn("is up", r.stdout)
+
+    def test_update_failed_check_points_at_rollback(self):
+        sb, env, _ = sandbox(ct=True, smoke_ok=False)
+        r = sb.run(UPDATE, "--yes", env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FAIL parts", r.stdout)
+        self.assertIn("after-update check failed", r.stderr)
+        self.assertIn("pct rollback", r.stderr)
 
     def test_update_refuses_the_unprivileged_ct(self):
         sb, env, _ = sandbox(ct=True, unpriv=True)

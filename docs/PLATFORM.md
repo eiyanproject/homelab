@@ -305,7 +305,7 @@ Alpine packages (`apk upgrade`). To update, from the host
 
 ```bash
 scripts/update-lxc.sh          # what is new on GitHub, what the role would change
-scripts/update-lxc.sh --yes    # pull, snapshot pre-ansible-<UTC>, apply, wait for /readyz
+scripts/update-lxc.sh --yes    # pull, snapshot pre-ansible-<UTC>, apply, wait for /readyz, run scripts/smoke.sh
 ```
 
 It runs `scripts/ansible.sh platform` (check mode, or `--yes`), which can also
