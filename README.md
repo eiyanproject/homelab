@@ -47,7 +47,7 @@ apps instead, and no secret value ever goes into git.
   my other repos call, run on a self-hosted, ephemeral GitHub Actions runner.
 - **Control panel** (Go): backups, restore tests, runner control, update all
   systems in turn and stop at the first failure.
-- **wiki-sync** (Go): writes my synced Obsidian vaults into Outline.
+- **wiki-sync** (Go): writes my synced Obsidian vaults into Outline, and edits made in Outline back into the notes.
 
 **Stack:** OpenTofu · Ansible · Go · Python · Bash · Docker · Alpine Linux ·
 Proxmox VE · GitHub Actions

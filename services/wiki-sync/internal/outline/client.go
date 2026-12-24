@@ -54,8 +54,10 @@ type Collection struct {
 
 // Document is what the sync keeps of a page.
 type Document struct {
-	ID  string `json:"id"`
-	URL string `json:"url"`
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Text      string    `json:"text"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (c *Client) http() *http.Client {
@@ -179,6 +181,30 @@ func (c *Client) CreateCollection(ctx context.Context, name, description string)
 	var out Collection
 	err := c.Call(ctx, "collections.create", map[string]any{
 		"name": name, "description": description, "permission": "read",
+	}, &out)
+	return out, err
+}
+
+// UpdateCollection changes a collection's description.
+func (c *Client) UpdateCollection(ctx context.Context, id, description string) error {
+	return c.Call(ctx, "collections.update", map[string]string{"id": id, "description": description}, nil)
+}
+
+// DocInfo reads one page.
+func (c *Client) DocInfo(ctx context.Context, id string) (Document, error) {
+	var out Document
+	err := c.Call(ctx, "documents.info", map[string]string{"id": id}, &out)
+	return out, err
+}
+
+// RecentPage is how many pages RecentDocs answers at a time.
+const RecentPage = 100
+
+// RecentDocs lists pages, the last changed first.
+func (c *Client) RecentDocs(ctx context.Context, offset int) ([]Document, error) {
+	var out []Document
+	err := c.Call(ctx, "documents.list", map[string]any{
+		"limit": RecentPage, "offset": offset, "sort": "updatedAt", "direction": "DESC",
 	}, &out)
 	return out, err
 }

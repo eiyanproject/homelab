@@ -29,7 +29,10 @@ import (
 const Marker = "wiki-sync"
 
 // Describe is a collection's description.
-func Describe(name string) string {
+func Describe(name string, writeBack bool) string {
+	if writeBack {
+		return fmt.Sprintf("Synced with the %s vault by %s. Text edits made here are saved to the vault.", name, Marker)
+	}
 	return fmt.Sprintf("Synced from the %s vault by %s. Edits made here are overwritten.", name, Marker)
 }
 
@@ -38,6 +41,9 @@ type API interface {
 	Collections(ctx context.Context) ([]outline.Collection, error)
 	CreateCollection(ctx context.Context, name, description string) (outline.Collection, error)
 	DeleteCollection(ctx context.Context, id string) error
+	UpdateCollection(ctx context.Context, id, description string) error
+	DocInfo(ctx context.Context, id string) (outline.Document, error)
+	RecentDocs(ctx context.Context, offset int) ([]outline.Document, error)
 	CreateDoc(ctx context.Context, collectionID, parentID, title, text string) (outline.Document, error)
 	UpdateDoc(ctx context.Context, id, title, text string) (outline.Document, error)
 	MoveDoc(ctx context.Context, id, collectionID, parentID string) error
@@ -52,6 +58,12 @@ type DocState struct {
 	Parent   string `json:"parent"`
 	SrcHash  string `json:"src_hash,omitempty"`
 	TextHash string `json:"text_hash,omitempty"`
+	// Write-back (writeback.go): when Outline last had what the sync knows,
+	// and why an edit made since is not in the vault.
+	Updated time.Time `json:"updated,omitzero"`
+	Held    string    `json:"held,omitempty"`
+
+	wait bool // edited moments ago: leave the page alone in this pass
 }
 
 // FileState is one uploaded file.
@@ -81,6 +93,9 @@ type Result struct {
 	Moved    int            `json:"moved"`
 	Deleted  int            `json:"deleted"`
 	Uploaded int            `json:"uploaded"`
+	Saved    int            `json:"saved"`     // Outline edits written to the vault
+	Conflict int            `json:"conflicts"` // of which the vault's version stayed
+	Held     []Held         `json:"held,omitempty"`
 	Errors   []string       `json:"errors,omitempty"`
 	Rebuilt  bool           `json:"rebuilt,omitempty"`
 }
@@ -91,6 +106,15 @@ type Syncer struct {
 	StatePath string
 	API       API
 	Log       *slog.Logger
+
+	// WriteBack reports a vault whose pages' edits are saved to it (nil: none).
+	WriteBack func(vault string) bool
+	// Skip reports a vault to leave alone in this pass (nil: none).
+	Skip func(vault string) bool
+	// Wrote is told of a file written into a vault (nil: nobody).
+	Wrote func(vault, rel string)
+	// Settle is how long an edited page must have been left alone; 0 = a minute.
+	Settle time.Duration
 }
 
 func (s *Syncer) log() *slog.Logger {
@@ -200,21 +224,38 @@ func (s *Syncer) Pass(ctx context.Context, force bool) (*Result, error) {
 			return nil, err
 		}
 	}
-	have := map[string]bool{}
+	have := map[string]string{}
 	for _, c := range colls {
-		have[c.ID] = true
+		have[c.ID] = c.Description
+	}
+	recent, err := s.recent(ctx, st)
+	if err != nil {
+		return nil, err
 	}
 
 	want := map[string]bool{}
 	for _, v := range vaults {
 		want[v.Name] = true
 		vs := st.Vaults[v.Name]
-		if vs != nil && !have[vs.Collection] {
-			s.log().Warn("collection gone from Outline, making it again", "vault", v.Name)
-			vs = nil
+		if s.Skip != nil && s.Skip(v.Name) {
+			if vs != nil {
+				res.Docs[v.Name] = len(vs.Docs)
+			}
+			continue
+		}
+		if vs != nil {
+			switch about, ok := have[vs.Collection]; {
+			case !ok:
+				s.log().Warn("collection gone from Outline, making it again", "vault", v.Name)
+				vs = nil
+			case about != Describe(v.Name, s.saves(v.Name)):
+				if err := s.API.UpdateCollection(ctx, vs.Collection, Describe(v.Name, s.saves(v.Name))); err != nil {
+					s.fail(res, v, "", err)
+				}
+			}
 		}
 		if vs == nil {
-			c, err := s.API.CreateCollection(ctx, v.Name, Describe(v.Name))
+			c, err := s.API.CreateCollection(ctx, v.Name, Describe(v.Name, s.saves(v.Name)))
 			if err != nil {
 				return res, err
 			}
@@ -227,11 +268,15 @@ func (s *Syncer) Pass(ctx context.Context, force bool) (*Result, error) {
 		if vs.Files == nil {
 			vs.Files = map[string]FileState{}
 		}
-		s.vault(ctx, v, vs, force, res)
+		s.vault(ctx, v, vs, recent, force, res)
 		res.Docs[v.Name] = len(vs.Docs)
 		if err := s.save(st); err != nil {
 			return res, err
 		}
+	}
+	res.Held = heldPages(st)
+	if force {
+		s.tidy(st)
 	}
 	for name, vs := range st.Vaults {
 		if want[name] {
@@ -293,7 +338,7 @@ func (s *Syncer) fail(res *Result, v *vault.Vault, key string, err error) {
 	s.log().Error("sync", "vault", v.Name, "doc", key, "err", err)
 }
 
-func (s *Syncer) vault(ctx context.Context, v *vault.Vault, vs *VaultState, force bool, res *Result) {
+func (s *Syncer) vault(ctx context.Context, v *vault.Vault, vs *VaultState, recent map[string]outline.Document, force bool, res *Result) {
 	// Renames: a page whose source is gone but whose content now sits at a
 	// new path keeps its page (and URL); only its place and title change.
 	byHash := map[string][]string{}
@@ -316,6 +361,11 @@ func (s *Syncer) vault(ctx context.Context, v *vault.Vault, vs *VaultState, forc
 			ds.TextHash = "" // the title changes with the name
 			break
 		}
+	}
+
+	wb := s.saves(v.Name)
+	if wb {
+		s.pull(ctx, v, vs, recent, res)
 	}
 
 	ordered := v.Ordered()
@@ -368,9 +418,10 @@ func (s *Syncer) vault(ctx context.Context, v *vault.Vault, vs *VaultState, forc
 	// Pages whose source is gone, deepest first.
 	var gone []string
 	for key := range vs.Docs {
-		if _, ok := v.Docs[key]; !ok {
-			gone = append(gone, key)
+		if _, ok := v.Docs[key]; ok || wb && keepsEdit(vs, key) {
+			continue
 		}
+		gone = append(gone, key)
 	}
 	sort.Slice(gone, func(i, j int) bool {
 		di, dj := strings.Count(strings.TrimSuffix(gone[i], "/"), "/"), strings.Count(strings.TrimSuffix(gone[j], "/"), "/")
@@ -405,14 +456,52 @@ func (s *Syncer) vault(ctx context.Context, v *vault.Vault, vs *VaultState, forc
 			s.fail(res, v, d.Key, e)
 		}
 		th := hash(d.Title, text)
-		if !force && th == ds.TextHash {
+		if wb && (ds.wait || ds.Held != "") {
+			continue // the page has an edit the vault does not
+		}
+		if !force && th == ds.TextHash && (!wb || !ds.Updated.IsZero()) {
 			ds.SrcHash = d.Hash
 			continue
+		}
+		var before *outline.Document
+		if wb && ds.TextHash != "" {
+			// Never write over an edit made since the pages were listed.
+			now, err := s.API.DocInfo(ctx, ds.ID)
+			if err != nil {
+				s.gone(ctx, res, v, vs, d.Key, err)
+				continue
+			}
+			if ds.Updated.IsZero() {
+				if s.unsettled(now) {
+					continue
+				}
+				before = &now
+			} else if !now.UpdatedAt.Equal(ds.Updated) {
+				if b, err := s.readBase(ds.ID); err != nil || b.Text != now.Text {
+					continue // the next pass saves it first
+				}
+			}
 		}
 		doc, err := s.API.UpdateDoc(ctx, ds.ID, d.Title, text)
 		if err != nil {
 			s.gone(ctx, res, v, vs, d.Key, err)
 			continue
+		}
+		if wb {
+			if err := s.writeBase(ds.ID, base{Source: string(d.Raw), Text: doc.Text}); err != nil {
+				s.fail(res, v, d.Key, err)
+				continue
+			}
+			ds.Updated = doc.UpdatedAt
+			if before != nil && th == ds.TextHash && before.Text != doc.Text {
+				// The first pass with write-back on: the note did not change, so
+				// what differs is an edit made before it was switched on.
+				ds.TextHash, ds.SrcHash = "", d.Hash
+				s.adopt(ctx, v, vs, d, *before, res)
+				continue
+			}
+		} else {
+			ds.Updated, ds.Held = time.Time{}, ""
 		}
 		if doc.URL != "" {
 			ds.URL = doc.URL

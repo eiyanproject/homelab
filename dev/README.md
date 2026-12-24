@@ -63,3 +63,9 @@ the low-disk path that removes the old Outline image before pulling; dev exec.
 (pct and pvesh replaced by stand-ins): both sides paired, two folders and a
 later third arrive receive-only in /srv/vaults and become Outline
 collections; a rerun changes nothing.
+
+**Save edits** needs the vault to be a Syncthing folder: add it in the dev
+box's Syncthing first. `TestRealPages` (`services/wiki-sync/internal/merge`)
+makes random edits to pages the real Outline wrote: copy the box's
+`/var/lib/wiki-sync/{base,state.json}` and `/srv/vaults` into one folder and
+set `WIKI_REAL` to it.

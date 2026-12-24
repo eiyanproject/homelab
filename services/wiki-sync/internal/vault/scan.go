@@ -125,9 +125,8 @@ func scanVault(name, root string) (*Vault, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(raw)
 		title := strings.TrimSuffix(d.Name(), path.Ext(d.Name()))
-		v.Docs[rel] = &Doc{Key: rel, Title: title, Parent: parentKey(rel), Src: rel, Raw: raw, Hash: hex.EncodeToString(sum[:])}
+		v.Docs[rel] = &Doc{Key: rel, Title: title, Parent: parentKey(rel), Src: rel, Raw: raw, Hash: Sum(raw)}
 		return nil
 	})
 	if err != nil {
@@ -208,4 +207,28 @@ func Fingerprint(root string) (fp string, busy bool, err error) {
 		return nil
 	})
 	return hex.EncodeToString(h.Sum(nil)), busy, err
+}
+
+// ForTest writes files (path -> text) as a vault under root and scans it.
+func ForTest(root, name string, files map[string]string) *Vault {
+	for rel, body := range files {
+		p := filepath.Join(root, name, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			panic(err)
+		}
+	}
+	v, err := scanVault(name, filepath.Join(root, name))
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// Sum is a note's Hash.
+func Sum(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }

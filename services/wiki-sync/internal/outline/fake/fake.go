@@ -8,13 +8,20 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Doc is a page in the fake.
 type Doc struct {
 	ID, Title, Text, Collection, Parent string
+	Updated                             time.Time
+}
+
+func (d *Doc) json() map[string]any {
+	return map[string]any{"id": d.ID, "url": "/doc/x-" + d.ID, "text": d.Text, "updatedAt": d.Updated}
 }
 
 // Outline is the fake server.
@@ -24,6 +31,7 @@ type Outline struct {
 
 	mu          sync.Mutex
 	next        int
+	last        time.Time
 	Collections map[string]*Coll
 	Docs        map[string]*Doc
 	Files       map[string][]byte
@@ -46,7 +54,7 @@ func New(key string) *Outline {
 
 func (o *Outline) id(prefix string) string {
 	o.next++
-	return fmt.Sprintf("%s%d", prefix, o.next)
+	return fmt.Sprintf("%s%09d", prefix, o.next)
 }
 
 // Count is how many calls of method were made.
@@ -72,6 +80,24 @@ func (o *Outline) DocByTitle(title string) *Doc {
 		}
 	}
 	return nil
+}
+
+// Edit changes a page's text as a person in the browser would.
+func (o *Outline) Edit(title, text string) {
+	d := o.DocByTitle(title)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	d.Text, d.Updated = text, o.now()
+}
+
+// now is always later than the last answer.
+func (o *Outline) now() time.Time {
+	t := time.Now()
+	if !t.After(o.last) {
+		t = o.last.Add(time.Microsecond)
+	}
+	o.last = t
+	return t
 }
 
 func reply(w http.ResponseWriter, code int, v any) {
@@ -159,17 +185,46 @@ func (o *Outline) serve(w http.ResponseWriter, r *http.Request) {
 			reply(w, 404, "parent not found")
 			return
 		}
-		d := &Doc{ID: o.id("d"), Title: s("title"), Text: s("text"), Collection: s("collectionId"), Parent: s("parentDocumentId")}
+		d := &Doc{ID: o.id("d"), Title: s("title"), Text: s("text"), Collection: s("collectionId"), Parent: s("parentDocumentId"), Updated: o.now()}
 		o.Docs[d.ID] = d
-		reply(w, 200, map[string]any{"id": d.ID, "url": "/doc/x-" + d.ID})
+		reply(w, 200, d.json())
 	case "documents.update":
 		d := o.Docs[s("id")]
 		if d == nil {
 			reply(w, 404, "not found")
 			return
 		}
-		d.Title, d.Text = s("title"), s("text")
-		reply(w, 200, map[string]any{"id": d.ID, "url": "/doc/x-" + d.ID})
+		// Outline gives the text back without the final line end.
+		d.Title, d.Text, d.Updated = s("title"), strings.TrimRight(s("text"), "\n"), o.now()
+		reply(w, 200, d.json())
+	case "documents.info":
+		d := o.Docs[s("id")]
+		if d == nil {
+			reply(w, 404, "not found")
+			return
+		}
+		reply(w, 200, d.json())
+	case "documents.list":
+		docs := make([]*Doc, 0, len(o.Docs))
+		for _, d := range o.Docs {
+			docs = append(docs, d)
+		}
+		sort.Slice(docs, func(i, j int) bool { return docs[i].Updated.After(docs[j].Updated) })
+		off, _ := in["offset"].(float64)
+		lim, _ := in["limit"].(float64)
+		out := []map[string]any{}
+		for i := int(off); i < len(docs) && i < int(off+lim); i++ {
+			out = append(out, docs[i].json())
+		}
+		reply(w, 200, out)
+	case "collections.update":
+		c := o.Collections[s("id")]
+		if c == nil {
+			reply(w, 404, "not found")
+			return
+		}
+		c.Description = s("description")
+		reply(w, 200, map[string]any{"id": c.ID})
 	case "documents.move":
 		d := o.Docs[s("id")]
 		if d == nil {

@@ -42,7 +42,7 @@ func main() {
 }
 
 type paths struct {
-	vaults, state, outline, key, syncthing, devKey string
+	vaults, state, outline, key, syncthing, syncthingConfig, writeBack, devKey string
 }
 
 func common(fs *flag.FlagSet) *paths {
@@ -51,7 +51,9 @@ func common(fs *flag.FlagSet) *paths {
 	fs.StringVar(&p.state, "state", "/var/lib/wiki-sync/state.json", "the sync's state file")
 	fs.StringVar(&p.outline, "outline", "http://127.0.0.1:3000", "Outline's address")
 	fs.StringVar(&p.key, "key-file", "/etc/wiki-sync/api-key", "the Outline API key")
-	fs.StringVar(&p.syncthing, "syncthing", "http://127.0.0.1:8384", "Syncthing's address (health only)")
+	fs.StringVar(&p.syncthing, "syncthing", "http://127.0.0.1:8384", "Syncthing's address")
+	fs.StringVar(&p.syncthingConfig, "syncthing-config", "/srv/wiki/syncthing/config/config.xml", "Syncthing's config file, for its API key")
+	fs.StringVar(&p.writeBack, "write-back-file", "/etc/wiki-sync/write-back", "the vaults Outline edits are saved to")
 	fs.StringVar(&p.devKey, "dev-key-file", "/etc/wiki-sync/dev-key", "the dev exec key")
 	return p
 }
@@ -61,6 +63,7 @@ func server(p *paths) *web.Server {
 		Version: version, Commit: commit,
 		VaultRoot: p.vaults, StatePath: p.state, OutlineURL: p.outline,
 		KeyFile: p.key, SyncthingURL: p.syncthing, DevKeyFile: p.devKey,
+		SyncthingConfig: p.syncthingConfig, WriteBackFile: p.writeBack,
 		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)), ForceAt: 3,
 	}
 }

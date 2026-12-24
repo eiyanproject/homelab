@@ -24,90 +24,189 @@ var (
 	external    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 )
 
+// Mapped is rendered text that knows where it came from: byte i of Text was
+// made from Src[At[i]:End[i]]. A copied byte maps to itself; every byte of a
+// rewritten link maps to the whole link. Source that was dropped (properties,
+// comments, the repeated title) lies in no byte's range.
+type Mapped struct {
+	Text    string
+	At, End []int
+}
+
+func identity(src string) Mapped {
+	m := Mapped{Text: src, At: make([]int, len(src)), End: make([]int, len(src))}
+	for i := range m.At {
+		m.At[i], m.End[i] = i, i+1
+	}
+	return m
+}
+
+func (m Mapped) slice(a, b int) Mapped {
+	return Mapped{Text: m.Text[a:b], At: m.At[a:b], End: m.End[a:b]}
+}
+
+// mapBuilder joins pieces.
+type mapBuilder struct {
+	text    strings.Builder
+	at, end []int
+}
+
+func (b *mapBuilder) add(m Mapped) {
+	b.text.WriteString(m.Text)
+	b.at = append(b.at, m.At...)
+	b.end = append(b.end, m.End...)
+}
+
+func (b *mapBuilder) made(text string, at, end int) {
+	b.text.WriteString(text)
+	for range len(text) {
+		b.at = append(b.at, at)
+		b.end = append(b.end, end)
+	}
+}
+
+func (b *mapBuilder) done() Mapped { return Mapped{Text: b.text.String(), At: b.at, End: b.end} }
+
+// replace is regexp.ReplaceAllStringFunc that keeps the map; f gets the
+// submatches. A match f returns unchanged keeps its bytes' own ranges.
+func (m Mapped) replace(re *regexp.Regexp, f func(sub []string) string) Mapped {
+	locs := re.FindAllStringSubmatchIndex(m.Text, -1)
+	if locs == nil {
+		return m
+	}
+	var b mapBuilder
+	last := 0
+	for _, loc := range locs {
+		b.add(m.slice(last, loc[0]))
+		last = loc[1]
+		sub := make([]string, len(loc)/2)
+		for i := range sub {
+			if loc[2*i] >= 0 {
+				sub[i] = m.Text[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		if r := f(sub); r == sub[0] {
+			b.add(m.slice(loc[0], loc[1]))
+		} else {
+			b.made(r, m.At[loc[0]], m.End[loc[1]-1])
+		}
+	}
+	b.add(m.slice(last, len(m.Text)))
+	return b.done()
+}
+
 // Render is the Outline text of d: frontmatter and %% comments dropped,
 // Obsidian links and embeds turned into Outline links and uploads. Code
 // (fenced and inline) is left as it is.
 func (v *Vault) Render(d *Doc, l Links) (string, []error) {
-	if d.Src == "" {
-		return "", nil
-	}
-	text := dropTitle(frontmatter.ReplaceAllString(string(d.Raw), ""), d.Title)
-	var errs []error
-	var out []string
-	var prose []string
-	flush := func() {
-		if len(prose) == 0 {
-			return
-		}
-		chunk := comment.ReplaceAllString(strings.Join(prose, "\n"), "")
-		// Inline code may run over a line break inside a paragraph, so
-		// backticks are paired per paragraph, not per line.
-		paras := strings.Split(chunk, "\n\n")
-		for i, p := range paras {
-			paras[i] = v.renderText(d, p, l, &errs)
-		}
-		out = append(out, strings.Join(paras, "\n\n"))
-		prose = nil
-	}
-	inFence := ""
-	for _, line := range strings.Split(text, "\n") {
-		if m := fence.FindStringSubmatch(line); m != nil {
-			switch inFence {
-			case "":
-				flush()
-				inFence = m[1]
-			case m[1]:
-				inFence = ""
-			}
-			out = append(out, line)
-			continue
-		}
-		if inFence != "" {
-			out = append(out, line)
-		} else {
-			prose = append(prose, line)
-		}
-	}
-	flush()
-	return strings.TrimLeft(strings.Join(out, "\n"), "\r\n"), errs
+	m, errs := v.RenderMapped(d, l)
+	return m.Text, errs
 }
 
-// dropTitle removes a first line "# Title" that only repeats the page title
-// (Outline shows the title above the text already).
-func dropTitle(text, title string) string {
+// RenderMapped is Render, with the map back to the source.
+func (v *Vault) RenderMapped(d *Doc, l Links) (Mapped, []error) {
+	if d.Src == "" {
+		return Mapped{}, nil
+	}
+	m := identity(string(d.Raw))
+	if loc := frontmatter.FindStringIndex(m.Text); loc != nil {
+		m = m.slice(loc[1], len(m.Text))
+	}
+	m = m.slice(titleEnd(m.Text, d.Title), len(m.Text))
+	var errs []error
+	var out mapBuilder
+	prose := -1 // where the prose not yet written starts
+	flush := func(end int) {
+		if prose < 0 {
+			return
+		}
+		chunk := m.slice(prose, end).replace(comment, func([]string) string { return "" })
+		// Inline code may run over a line break inside a paragraph, so
+		// backticks are paired per paragraph, not per line.
+		for at := 0; at < len(chunk.Text); {
+			next := len(chunk.Text)
+			if i := strings.Index(chunk.Text[at:], "\n\n"); i >= 0 {
+				next = at + i + 2
+			}
+			out.add(v.renderText(d, chunk.slice(at, next), l, &errs))
+			at = next
+		}
+		prose = -1
+	}
+	inFence := ""
+	for at := 0; at < len(m.Text); {
+		end := len(m.Text)
+		if i := strings.IndexByte(m.Text[at:], '\n'); i >= 0 {
+			end = at + i + 1
+		}
+		f := fence.FindStringSubmatch(m.Text[at:end])
+		switch {
+		case f == nil && inFence == "":
+			if prose < 0 {
+				prose = at
+			}
+		default:
+			flush(at)
+			if f != nil && inFence == "" {
+				inFence = f[1]
+			} else if f != nil && inFence == f[1] {
+				inFence = ""
+			}
+			out.add(m.slice(at, end))
+		}
+		at = end
+	}
+	flush(len(m.Text))
+	r := out.done()
+	return r.slice(len(r.Text)-len(strings.TrimLeft(r.Text, "\r\n")), len(r.Text)), errs
+}
+
+// titleEnd is where the text starts after a first line "# Title" that only
+// repeats the page title (Outline shows the title above the text already);
+// 0 when there is none.
+func titleEnd(text, title string) int {
 	trimmed := strings.TrimLeft(text, "\r\n")
 	first, rest, _ := strings.Cut(trimmed, "\n")
 	if h, ok := strings.CutPrefix(strings.TrimSpace(first), "# "); ok && strings.EqualFold(strings.TrimSpace(h), title) {
-		return rest
+		return len(text) - len(rest)
 	}
-	return text
+	return 0
 }
 
 // renderText rewrites links outside `inline code` spans. A backtick with no
 // partner is plain text (as in Markdown), so what follows it is prose too.
-func (v *Vault) renderText(d *Doc, text string, l Links, errs *[]error) string {
-	parts := strings.Split(text, "`")
-	for i := 0; i < len(parts); i++ {
-		if i%2 == 1 && i != len(parts)-1 {
-			continue
+func (v *Vault) renderText(d *Doc, m Mapped, l Links, errs *[]error) Mapped {
+	var out mapBuilder
+	n := strings.Count(m.Text, "`")
+	at := 0
+	for i := 0; i <= n; i++ {
+		end := len(m.Text)
+		if i < n {
+			end = at + strings.IndexByte(m.Text[at:], '`')
 		}
-		parts[i] = wikiLink.ReplaceAllStringFunc(parts[i], func(m string) string {
-			s := wikiLink.FindStringSubmatch(m)
-			// A link may wrap onto the next line of a paragraph.
-			return v.wiki(d, s[1] == "!", strings.Join(strings.Fields(s[2]), " "), l, errs)
-		})
-		parts[i] = mdLink.ReplaceAllStringFunc(parts[i], func(m string) string {
-			s := mdLink.FindStringSubmatch(m)
-			return v.markdown(d, s[1] == "!", s[2], s[3], m, l, errs)
-		})
+		part := m.slice(at, end)
+		if i%2 == 0 || i == n {
+			part = part.replace(wikiLink, func(s []string) string {
+				// A link may wrap onto the next line of a paragraph.
+				return v.wiki(d, s[1] == "!", strings.Join(strings.Fields(s[2]), " "), l, errs)
+			}).replace(mdLink, func(s []string) string {
+				return v.markdown(d, s[1] == "!", s[2], s[3], s[0], l, errs)
+			})
+		}
+		out.add(part)
+		if i < n {
+			out.add(m.slice(end, end+1))
+		}
+		at = end + 1
 	}
-	return strings.Join(parts, "`")
+	return out.done()
 }
 
 // wiki handles [[target#heading|alias]] and ![[file|size]].
 func (v *Vault) wiki(d *Doc, embed bool, inner string, l Links, errs *[]error) string {
 	target, alias, _ := strings.Cut(inner, "|")
-	target = strings.TrimSpace(target)
+	// In a table the bar is escaped: [[Note\|alias]].
+	target = strings.TrimSpace(strings.TrimSuffix(target, "\\"))
 	label := strings.TrimSpace(alias)
 	note, heading, _ := strings.Cut(target, "#")
 	if label == "" || embed {
@@ -243,3 +342,6 @@ func pick(m map[string]string, name string) (string, bool) {
 	})
 	return m[hits[0]], true
 }
+
+// NoteKey is the doc key a note path (without .md) belongs to.
+func (v *Vault) NoteKey(from *Doc, name string) (string, bool) { return v.findNote(from, name) }

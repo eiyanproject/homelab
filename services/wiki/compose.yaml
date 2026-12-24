@@ -52,7 +52,8 @@ services:
     restart: unless-stopped
     mem_limit: 768m
 
-  # Receives the vaults from the hub (CT 107), receive-only, into /srv/vaults.
+  # Receives the vaults from the hub (CT 107) into /srv/vaults. Receive-only,
+  # unless "save edits" is on for the vault (docs/WIKI.md).
   # Host network: the hub connects in on 22000, the GUI is on 8384.
   syncthing:
     <<: *part

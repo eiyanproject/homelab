@@ -28,9 +28,14 @@ type Server struct {
 	StatePath       string
 	OutlineURL      string
 	KeyFile         string // the Outline API key
-	SyncthingURL    string // health only (rest/noauth/health)
+	SyncthingURL    string
 	DevKeyFile      string
-	DevExec         DevExecFunc // nil: no dev exec route
+	// Write-back (docs/WIKI.md): the vaults it is on for, one per line, "*"
+	// for all; and Syncthing's config.xml, for its API key.
+	WriteBackFile   string
+	SyncthingConfig string
+	Settle          time.Duration // 0 = a minute (tests)
+	DevExec         DevExecFunc   // nil: no dev exec route
 	Log             *slog.Logger
 	HTTP            *http.Client
 
@@ -90,9 +95,14 @@ func (s *Server) RunPass(ctx context.Context, force bool) (*wsync.Result, error)
 		s.record(nil, errors.New("no Outline API key yet (wiki-sync setkey)"), "nokey", force)
 		return nil, errNoKey
 	}
-	sy := &wsync.Syncer{Root: s.VaultRoot, StatePath: s.StatePath, API: s.client(), Log: s.Log}
+	saves, skip, problems := s.prepareWriteBack(ctx)
+	sy := s.syncer(saves)
+	sy.Skip = func(v string) bool { return skip[v] }
 	start := time.Now()
 	res, err := sy.Pass(ctx, force)
+	if res != nil {
+		res.Errors = append(res.Errors, problems...)
+	}
 	kind := "ok"
 	switch {
 	case errors.Is(err, vault.ErrBusy):
@@ -104,7 +114,8 @@ func (s *Server) RunPass(ctx context.Context, force bool) (*wsync.Result, error)
 	if err == nil {
 		s.Log.Info("pass", "forced", force, "took", time.Since(start).Round(time.Millisecond).String(),
 			"created", res.Created, "updated", res.Updated, "moved", res.Moved,
-			"deleted", res.Deleted, "uploaded", res.Uploaded, "errors", len(res.Errors))
+			"deleted", res.Deleted, "uploaded", res.Uploaded,
+			"saved", res.Saved, "conflicts", res.Conflict, "held", len(res.Held), "errors", len(res.Errors))
 	} else if kind != "busy" {
 		s.Log.Error("pass failed", "err", err)
 	}
@@ -128,6 +139,8 @@ func (s *Server) record(res *wsync.Result, err error, kind string, force bool) {
 		s.writes["moved"] += res.Moved
 		s.writes["deleted"] += res.Deleted
 		s.writes["uploaded"] += res.Uploaded
+		s.writes["saved"] += res.Saved
+		s.writes["conflict"] += res.Conflict
 		s.errorsTotal += len(res.Errors)
 	}
 	switch {
@@ -135,7 +148,7 @@ func (s *Server) record(res *wsync.Result, err error, kind string, force bool) {
 		s.lastErr = err.Error()
 		s.errorsTotal++
 	case res != nil && len(res.Errors) > 0:
-		s.lastErr = fmt.Sprintf("%d page(s) failed, first: %s", len(res.Errors), res.Errors[0])
+		s.lastErr = fmt.Sprintf("%d problem(s), first: %s", len(res.Errors), res.Errors[0])
 	default:
 		s.lastErr = ""
 		s.lastOK = s.lastAt
@@ -146,7 +159,8 @@ func (s *Server) record(res *wsync.Result, err error, kind string, force bool) {
 }
 
 // Loop runs passes until ctx ends: when the files changed and then held
-// still for one scan, every FullEvery, nightly forced, and on a kick.
+// still for one scan, when a page edited in Outline is ready to be saved,
+// every FullEvery, nightly forced, and on a kick.
 func (s *Server) Loop(ctx context.Context) {
 	tick := time.NewTicker(s.ScanEvery)
 	defer tick.Stop()
@@ -176,7 +190,7 @@ func (s *Server) Loop(ctx context.Context) {
 			switch {
 			case s.ForceAt >= 0 && now.Hour() == s.ForceAt && !forcedToday:
 				force = true
-			case fp != synced, now.Sub(lastFull) >= s.FullEvery:
+			case fp != synced, now.Sub(lastFull) >= s.FullEvery, s.editPending(ctx):
 			default:
 				continue
 			}
@@ -209,6 +223,8 @@ func (s *Server) Handler() http.Handler {
 		s.Kick(r.URL.Query().Get("force") == "1")
 		writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued"})
 	})
+	mux.HandleFunc("POST /api/v1/write-back", sameOrigin(s.apiWriteBack))
+	mux.HandleFunc("POST /api/v1/held/discard", sameOrigin(s.apiDiscard))
 	if s.DevExec != nil {
 		mux.HandleFunc("POST /api/v1/dev/exec", s.apiDevExec)
 	}
@@ -293,9 +309,15 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(&b, "wiki_sync_passes_total{result=%q} %d\n", k, s.passes[k])
 	}
 	fmt.Fprintf(&b, "# HELP wiki_sync_writes_total Outline writes by kind.\n# TYPE wiki_sync_writes_total counter\n")
-	for _, k := range []string{"created", "updated", "moved", "deleted", "uploaded"} {
+	for _, k := range []string{"created", "updated", "moved", "deleted", "uploaded", "saved", "conflict"} {
 		fmt.Fprintf(&b, "wiki_sync_writes_total{op=%q} %d\n", k, s.writes[k])
 	}
+	held := 0
+	if s.last != nil {
+		held = len(s.last.Held)
+	}
+	fmt.Fprintf(&b, "# HELP wiki_sync_held_pages Pages with an Outline edit that is not in the vault.\n# TYPE wiki_sync_held_pages gauge\n")
+	fmt.Fprintf(&b, "wiki_sync_held_pages %d\n", held)
 	fmt.Fprintf(&b, "# HELP wiki_sync_errors_total Failed passes and pages.\n# TYPE wiki_sync_errors_total counter\n")
 	fmt.Fprintf(&b, "wiki_sync_errors_total %d\n", s.errorsTotal)
 	fmt.Fprintf(&b, "# HELP wiki_sync_last_success_timestamp_seconds When the last pass with no errors ended.\n# TYPE wiki_sync_last_success_timestamp_seconds gauge\n")
@@ -326,9 +348,18 @@ var statusPage = template.Must(template.New("s").Parse(`<!doctype html>
 <p>{{.Version}} ({{.Commit}}) · vaults in <code>{{.Root}}</code> · Outline at <code>{{.Outline}}</code></p>
 <h2>Checks</h2><table>{{range $k, $v := .Checks}}<tr><th>{{$k}}</th><td{{if ne $v "ok"}} class="bad"{{end}}>{{$v}}</td></tr>{{end}}</table>
 <h2>Last pass</h2><p>{{.LastAt}}; last with no errors {{.LastOK}}; last forced {{.LastForced}}</p>
-{{with .Last}}<table><tr><th>vault</th><th>pages</th></tr>{{range $k, $v := .Docs}}<tr><td>{{$k}}</td><td>{{$v}}</td></tr>{{end}}</table>
-<p>created {{.Created}}, updated {{.Updated}}, moved {{.Moved}}, deleted {{.Deleted}}, uploaded {{.Uploaded}}</p>
+{{with .Last}}<p>created {{.Created}}, updated {{.Updated}}, moved {{.Moved}}, deleted {{.Deleted}}, uploaded {{.Uploaded}}, Outline edits saved {{.Saved}}, conflicts {{.Conflict}}</p>
+{{if .Held}}<h2>Outline edits not in the vault</h2>
+<p>These pages are left alone until you edit them again in Outline or discard the edit.</p>
+<table><tr><th>vault</th><th>note</th><th>why</th><th></th></tr>{{range .Held}}<tr><td>{{.Vault}}</td><td>{{.Note}}</td><td class="bad">{{.Reason}}</td>
+<td><form method="post" action="/api/v1/held/discard"><input type="hidden" name="id" value="{{.ID}}"><button>Discard the edit</button></form></td></tr>{{end}}</table>{{end}}
 {{if .Errors}}<h2>Errors</h2><ul>{{range .Errors}}<li class="bad">{{.}}</li>{{end}}</ul>{{end}}{{end}}
+<h2>Vaults</h2>
+<p>With <b>save edits</b> on, a text edit made in Outline is written into the vault note and syncs to your devices. Off, it is overwritten.</p>
+<table><tr><th>vault</th><th>pages</th><th>save edits</th><th></th></tr>{{$all := .All}}{{range .Vaults}}<tr><td>{{.Name}}</td><td>{{.Pages}}</td><td>{{if .On}}on{{else}}off{{end}}</td>
+<td>{{if not $all}}<form method="post" action="/api/v1/write-back"><input type="hidden" name="vault" value="{{.Name}}"><input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}"><button>Turn {{if .On}}off{{else}}on{{end}}</button></form>{{end}}</td></tr>{{end}}
+<tr><th>All vaults, new ones too</th><td></td><td>{{if .All}}on{{else}}off{{end}}</td><td><form method="post" action="/api/v1/write-back"><input type="hidden" name="vault" value="*"><input type="hidden" name="on" value="{{if .All}}0{{else}}1{{end}}"><button>Turn {{if .All}}off{{else}}on{{end}}</button></form></td></tr></table>
+<h2>Sync</h2>
 <form method="post" action="/api/v1/sync"><button>Sync now</button></form>
 <form method="post" action="/api/v1/sync?force=1"><button>Rewrite every page</button></form>
 </body></html>`))
@@ -337,8 +368,10 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	c := s.checks(ctx)
+	on := s.writeBack()
 	s.mu.Lock()
 	data := map[string]any{
+		"All": on["*"], "Vaults": s.vaultRows(on),
 		"Version": s.Version, "Commit": s.Commit, "Root": s.VaultRoot, "Outline": s.OutlineURL,
 		"Checks": c, "Last": s.last, "LastAt": wsync.Since(s.lastAt), "LastOK": wsync.Since(s.lastOK),
 		"LastForced": wsync.Since(s.lastForced),

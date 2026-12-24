@@ -14,7 +14,7 @@ that adds, moves or removes one.
 | `192.168.0.117:8000` | CT 117 `platform`: GlitchTip web UI, Sentry ingest and `/metrics`, LAN only | `scripts/create-lxc.sh`, `services/glitchtip/compose.yaml` |
 | OMV SMB share (`\\192.168.0.100\<share>`) | Mounted by the panel inside CT 117 at `/mnt/omv` (backups, GlitchTip uploads) | Panel → Settings → Storage (address); CT 117 `/var/lib/platform/panel.db`, `share` table |
 | `192.168.0.118:3000` | CT 118 `wiki`: Outline (web, API `/api/`, `/_health`). LAN only, for the OCI Caddy (via Tailscale) and wiki-sync; its only sign-in works at the public hostname | `scripts/create-wiki.sh`, `tofu/host-guests.tf`, `services/wiki/compose.yaml` |
-| `192.168.0.118:8090` | CT 118 `wiki`: wiki-sync (status page, `/healthz`, `/readyz`, `/metrics`, `POST /api/v1/sync`, dev exec), LAN only | `ansible/roles/wiki` |
+| `192.168.0.118:8090` | CT 118 `wiki`: wiki-sync (status page, `/healthz`, `/readyz`, `/metrics`, `POST /api/v1/sync`, `/api/v1/write-back`, `/api/v1/held/discard`, dev exec), LAN only | `ansible/roles/wiki` |
 | `192.168.0.118:8384`, `:22000` | CT 118 `wiki`: Syncthing GUI/API, and the port the hub (CT 107, `192.168.0.36`) syncs the vaults in on | `services/wiki/compose.yaml`, `scripts/create-wiki.sh` (firewall) |
 | `192.168.0.36:8384` | CT 107, the vault hub's Syncthing REST API: `scripts/wiki-pair.sh` (timer on eiyan) adds the wiki box and shares every folder with it | `scripts/wiki-pair.sh` (`HUB_SYNCTHING_URL`) |
 | `https://wiki.eiyanproject.com` | The wiki's public hostname: Cloudflare Access -> tunnel -> OCI Caddy -> `192.168.0.118:3000`. **Not set up yet** (docs/WIKI.md) | Cloudflare dashboard, OCI Caddy; `wiki_url` in `ansible/roles/wiki/defaults` |
@@ -45,6 +45,7 @@ that adds, moves or removes one.
 | Outline API key (wiki-sync) | The owner's Outline API key wiki-sync writes pages with | CT 118 `/etc/wiki-sync/api-key` (mode 600), saved with `wiki-sync setkey`; Outline -> Settings -> API |
 | `HUB_SYNCTHING_API_KEY` | CT 107's Syncthing API key: `scripts/wiki-pair.sh` pairs the wiki box and shares the vaults with it (header `X-API-Key`, never on a command line) | `/etc/homelab/secrets.env` on eiyan (asked for once by `create-lxc.sh wiki`); CT 107's GUI -> Settings -> General |
 | Syncthing device keys (CT 118) | Syncthing's own identity on the wiki box | CT 118 `/srv/wiki/syncthing/config` |
+| Syncthing API key (CT 118) | wiki-sync switches a vault's folder between receive-only and send-and-receive, and asks for a scan after saving an Outline edit (header `X-API-Key`, on localhost) | CT 118 `/srv/wiki/syncthing/config/config.xml`, made by Syncthing |
 | Claude's wiki dev key (development only) | Bearer key for wiki-sync's `POST /api/v1/dev/exec` (commands as root on CT 118) while `wiki_dev_exec` is on; turned off in the security phase | CT 118 `/etc/wiki-sync/dev-key` (mode 600, made by the role); the owner's PC `homelab/.dev-wiki-key` (git-ignored) |
 | Panel owner login | Password (argon2id hash) and TOTP secret for the panel | Password and TOTP: the owner's password manager / authenticator; hashes in CT 117 `/var/lib/platform/panel.db` (mode 600) |
 | Backup `age` key pair | Encrypts the nightly backups on OMV | Public key: panel settings (not secret). **Private key: the owner's password manager only** - the box can't read its own backups |

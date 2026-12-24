@@ -1,10 +1,12 @@
 # The wiki box (CT 118)
 
-Every Obsidian vault, readable in a browser: Outline, fed one way from the
-vaults (HOME-21 to 23, design `docs/superpowers/specs/2026-12-11-outline-wiki-design.md`).
+Every Obsidian vault, readable in a browser: Outline, fed from the vaults
+(HOME-21 to 23, design `docs/superpowers/specs/2026-12-11-outline-wiki-design.md`).
+Text edits made in Outline are saved back to the vaults where that is
+switched on ([Save edits](#save-edits-made-in-outline)).
 
 ```
-hub CT 107 (Syncthing) --vaults, receive-only--> CT 118 /srv/vaults
+hub CT 107 (Syncthing) <--vaults (back only with "save edits" on)--> CT 118 /srv/vaults
                                                   | wiki-sync (:8090)
                                                   v
                                    Outline (:3000) <- Postgres, Valkey
@@ -25,13 +27,43 @@ hub CT 107 (Syncthing) --vaults, receive-only--> CT 118 /srv/vaults
   folder's page is its folder note (`X/X.md`). Notes are kept by path, so a
   renamed note keeps its page and URL. Obsidian links, embeds and pictures
   become Outline links and uploads; frontmatter and `%% comments %%` are
-  dropped; code is left alone. Edits made in Outline are overwritten.
+  dropped; code is left alone. Edits made in Outline are overwritten, unless
+  "save edits" is on for the vault.
 - **When it syncs**: it looks at the files every 30 s and syncs once they hold
   still (and Syncthing has no file half-written); a full pass every 15 min;
   every page rewritten nightly around 03:00. **Sync now** and **Rewrite every
   page** on the status page (`http://192.168.0.118:8090/`).
 - **No backups: the vaults are the backup.** A lost box is made again and
-  resynced; lost are only stars, comments, the sign-in and the API key.
+  resynced; lost are only stars, comments, the sign-in and the API key (and
+  an Outline edit still held, below).
+
+## Save edits made in Outline
+
+Off until switched on, per vault or for all of them (new ones too), on the
+status page `http://192.168.0.118:8090/` under **Vaults**. Design:
+`docs/superpowers/specs/2026-12-24-wiki-write-back-design.md`.
+
+- **On**, wiki-sync makes the vault's Syncthing folder on this box
+  send-and-receive (receive-only again when switched off). It refuses while
+  the folder is still syncing or has local changes (Syncthing's **Revert Local
+  Changes** clears those) and leaves the vault's pages alone until it can.
+- An edit is saved once the page has been left alone for a minute. Only the
+  edited passages of the note change; properties, `%% comments %%`, `[[links]]`
+  and list markers stay.
+- **Changed on both sides:** different parts are merged. For the same part (or
+  lines next to each other) the vault's version stays and Outline's is saved
+  as a note in **`Outline conflicts/`** at the vault's top. Not beside the
+  note: vault-loop makes a ticket of every note appearing in its folders.
+- **Held edits**: what cannot be placed safely is listed on the status page
+  with the reason, and that page is left alone: vault changes do not reach
+  it either. Edit the page again, or press **Discard the edit**. Held are:
+  pictures or files added in Outline, text on a folder page with no note, a
+  note deleted in the vault meanwhile, and edits that would not come back the
+  same.
+- **Not saved**: new, renamed, moved or deleted pages.
+- The note from before each write is kept 30 days in
+  `/var/lib/wiki-sync/backup/<vault>/`; Outline's own page history has the rest.
+- Editing a vault-loop ticket note in Outline runs triage, as in Obsidian.
 
 ## Install
 
@@ -52,7 +84,7 @@ is kept in `/etc/homelab/secrets.env` on eiyan as `HUB_SYNCTHING_API_KEY`.
 **The vaults from the hub, automatically:** `scripts/wiki-pair.sh` adds each
 Syncthing to the other (the hub as `hub`, auto-accept; the wiki box as
 `wiki` on the hub) and shares **every folder CT 107 holds** with the wiki
-box. They arrive receive-only in `/srv/vaults/<folder>`, and wiki-sync puts
+box. They arrive in `/srv/vaults/<folder>`, receive-only unless "save edits" is on, and wiki-sync puts
 them in Outline. The timer `homelab-wiki-pair.timer` on eiyan runs it every
 15 minutes, so a vault added to CT 107 is in the wiki within about 15 minutes
 plus a sync. It only adds - it never unshares a folder or removes a device.
@@ -123,7 +155,8 @@ after. To go back: the `pct rollback 118 pre-ansible-...` line it printed.
 ## When something is wrong
 
 - `http://192.168.0.118:8090/` (status page) and `/readyz`: Outline, the API
-  key, Syncthing and the last pass, each `ok` or the reason.
+  key, Syncthing and the last pass, each `ok` or the reason. The metric
+  `wiki_sync_held_pages` counts held edits.
 - Logs: VictoriaLogs on mon-eiyan (`hostname:wiki`), tags `wiki-sync`,
   `wiki-outline-1`, `wiki-syncthing-1`; or `/var/log/messages` in the CT.
 - A page deleted in Outline by hand comes back on the next pass; a whole

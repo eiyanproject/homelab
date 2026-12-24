@@ -1,6 +1,8 @@
 # Outline wiki and the vault sync (HOME-21 to 23)
 
 Status: approved by the owner, 2026-12-11 (build up to the install and update scripts; Cloudflare later).
+Changed 2026-12-24: edits in Outline can be saved to the vaults
+(`2026-12-24-wiki-write-back-design.md`).
 
 ## Why
 
