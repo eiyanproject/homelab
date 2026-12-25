@@ -17,12 +17,16 @@ ENV_FILE=${WARDROBE_ENV:-/etc/wardrobe/env}
 URL=http://127.0.0.1:8080
 WAIT=${WARDROBE_WAIT:-180}
 STEP=${WARDROBE_WAIT_STEP:-3}
+NEED_MB=500   # one version, when every layer is new
 # shellcheck source=/dev/null
 [[ ! -f "$HOME_DIR/settings" ]] || . "$HOME_DIR/settings"
 export WARDROBE_IMAGES=${WARDROBE_IMAGES:-ghcr.io/eiyanproject/wardrobe}
 
 die() { echo "error: $*" >&2; exit 1; }
 read_tag() { cat "$HOME_DIR/$1" 2>/dev/null || true; }
+
+# write_tag FILE TAG: whole or not at all, also on a full disk or a power cut.
+write_tag() { echo "$2" > "$HOME_DIR/$1.new" && mv "$HOME_DIR/$1.new" "$HOME_DIR/$1"; }
 
 compose() {  # compose TAG ARGS...
   local tag=$1; shift
@@ -48,14 +52,23 @@ wait_for() {
   done
 }
 
-# fetch TAG: both images and the compose file, before anything stops.
+# fetch TAG CURRENT: both images and the compose file, before anything stops.
+# If any of it fails, what did arrive goes again: a full disk would stop the
+# version that runs from taking photos.
 fetch() {
+  local free
+  free=$(df -Pm "$HOME_DIR" | awk 'NR == 2 {print $4}')
+  [[ "$free" -ge "$NEED_MB" ]] ||
+    die "$free MB of disk is free and a new version may need $NEED_MB. On the node: pct resize 119 rootfs +1G"
+  # shellcheck disable=SC2064 # expand now: the variable is gone by EXIT
+  trap "docker rm -f wardrobe-copy >/dev/null 2>&1 || true; keep '$2'" EXIT
+  docker rm -f wardrobe-copy >/dev/null 2>&1 || true
   docker pull -q "$WARDROBE_IMAGES-tagger:$1" >/dev/null
   docker pull -q "$WARDROBE_IMAGES-app:$1" >/dev/null
-  local box
-  box=$(docker create "$WARDROBE_IMAGES-app:$1")
-  docker cp "$box:/usr/share/wardrobe/compose.yaml" "$HOME_DIR/compose-$1.yaml" >/dev/null
-  docker rm "$box" >/dev/null
+  docker create --name wardrobe-copy "$WARDROBE_IMAGES-app:$1" >/dev/null
+  docker cp wardrobe-copy:/usr/share/wardrobe/compose.yaml "$HOME_DIR/compose-$1.yaml" >/dev/null
+  docker rm wardrobe-copy >/dev/null
+  trap - EXIT
 }
 
 # keep TAG...: removes the images and compose files of every other version,
@@ -78,8 +91,8 @@ keep() {
 switch_to() {
   local to=$1 from=$2
   if start "$to" && wait_for "$to"; then
-    echo "$to" > "$HOME_DIR/current"
-    [[ -z "$from" ]] || echo "$from" > "$HOME_DIR/previous"
+    [[ -z "$from" ]] || write_tag previous "$from"
+    write_tag current "$to"
     return 0
   fi
   echo "$to did not answer $URL/readyz within $WAIT s. Its last lines:" >&2
@@ -108,7 +121,7 @@ update() {
   # A third version would not fit, so the oldest goes before the new one comes.
   # "previous" still names it: a rollback fetches it again.
   keep "$new" "$current" latest
-  fetch "$new"
+  fetch "$new" "$current"
   switch_to "$new" "$current"
   keep "$new" "$current"
   echo "updated: ${current:-nothing} -> $new"
@@ -118,7 +131,7 @@ rollback() {
   local current previous
   current=$(read_tag current) previous=$(read_tag previous)
   [[ -n "$previous" ]] || die "there is no version before ${current:-this one}"
-  [[ -f "$HOME_DIR/compose-$previous.yaml" ]] || fetch "$previous"
+  [[ -f "$HOME_DIR/compose-$previous.yaml" ]] || fetch "$previous" "$current"
   switch_to "$previous" "$current"
   echo "rolled back: $current -> $previous"
 }

@@ -12,7 +12,7 @@ UPDATE = "scripts/update-lxc.sh"
 OLD, NEW = "a" * 40, "b" * 40
 
 
-def sandbox(ct=False, name="wardrobe", ready=True, installed=True, taken=False, mem_kb=4_000_000, free_gb=50, ansible_ok=True):
+def sandbox(ct=False, name="wardrobe", ready=True, installed=True, taken=False, mem_kb=4_000_000, free_gb=50, ansible_ok=True, public=True):
     sb = Sandbox()
     st = sb.dir / "state"
     st.mkdir()
@@ -44,7 +44,7 @@ case "$*" in
   "create 119 "*) touch "{st}/ct" ;;
   *"test -s /opt/wardrobe/current"*) [ -e "{st}/installed" ] ;;
 esac""")
-    sb.stub("curl", f'[ -e "{st}/ready" ] && case "$*" in *metrics*) echo \'wardrobe_build_info{{commit="def5678",version="1"}} 1\' ;; *readyz*) echo \'{{"status":"ok"}}\' ;; esac')
+    sb.stub("curl", f'case "$*" in *ghcr.io/token*) echo \'{{"token":"t"}}\'; exit ;; *ghcr.io/v2*) exit {0 if public else 22} ;; esac; [ -e "{st}/ready" ] && case "$*" in *metrics*) echo \'wardrobe_build_info{{commit="def5678",version="1"}} 1\' ;; *readyz*) echo \'{{"status":"ok"}}\' ;; esac')
     opt = sb.dir / "opt"
     (opt / "venv" / "bin").mkdir(parents=True)
     ap = opt / "venv" / "bin" / "ansible-playbook"
@@ -123,6 +123,13 @@ class CreateWardrobeTest(unittest.TestCase):
             self.assertIn(say, r.stderr)
             self.assertEqual(steps(sb) + made(sb), [])
 
+    def test_refuses_before_the_images_are_public(self):
+        sb, env, _ = sandbox(public=False)
+        r = sb.run(CREATE, "wardrobe", "--yes", env=env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Public", r.stderr)
+        self.assertEqual(steps(sb) + made(sb), [])
+
     def test_rerun_carries_on(self):
         # The CT is there (so its address answers) but the install stopped half-way.
         sb, env, _ = sandbox(ct=True, installed=False, taken=True, mem_kb=1_000_000)
@@ -155,12 +162,28 @@ class UpdateWardrobeTest(unittest.TestCase):
         self.assertEqual(steps(sb), ["ansible.sh wardrobe --yes"])
         self.assertIn("readiness:", r.stdout)
 
-    def test_failed_update_points_at_the_snapshot(self):
+    def test_failed_update_that_went_back_needs_nothing(self):
         sb, env, _ = sandbox(ct=True, ansible_ok=False)
         r = sb.run(UPDATE, "wardrobe", "--yes", env=env)
         self.assertEqual(r.returncode, 1)
+        self.assertIn("def5678 is running", r.stderr)
+        self.assertNotIn("pct rollback", r.stderr)
+
+    def test_failed_update_that_is_down_points_at_the_snapshot(self):
+        sb, env, _ = sandbox(ct=True, ansible_ok=False, ready=False)
+        r = sb.run(UPDATE, "wardrobe", "--yes", env=env)
+        self.assertEqual(r.returncode, 1)
         self.assertIn("pct rollback", r.stderr)
-        self.assertIn("def5678", r.stderr)
+        self.assertIn("pct start 119", r.stderr)
+
+    def test_refuses_another_guest(self):
+        sb, env, _ = sandbox(ct=True, name="other")
+        for args in ([], ["--yes"], ["--rollback", "--yes"]):
+            r = sb.run(UPDATE, "wardrobe", *args, env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("CT 119 is other", r.stderr)
+        self.assertEqual(steps(sb), [])
+        self.assertFalse(any(c.startswith("pct") for c in sb.calls()))
 
     def test_rollback_goes_to_the_version_before(self):
         sb, env, _ = sandbox(ct=True)
@@ -279,11 +302,33 @@ case "$*" in *metrics*) echo "wardrobe_build_info{{commit=\\"$now\\",version=\\"
     def test_failed_pull_leaves_the_old_one_running(self):
         sb = self.box(current=OLD)
         p = sb.bin / "docker"
-        p.write_text(p.read_text().replace('case "$1 $2" in', 'case "$*" in *pull*tagger*) exit 1 ;; esac\ncase "$1 $2" in', 1))
+        p.write_text(p.read_text().replace('case "$1 $2" in', 'case "$*" in *pull*app:b*) exit 1 ;; esac\ncase "$1 $2" in', 1))
         r = self.deploy(sb, "update")
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.state()[0], "aaaaaaa")
         self.assertEqual(self.running.read_text(), "aaaaaaa")
+        after = sb.calls()[-6:]
+        self.assertTrue(any("image rm" in c and "bbbbbbb" in c for c in after), after)
+
+    def test_refuses_a_nearly_full_disk(self):
+        sb = self.box(current=OLD)
+        sb.stub("df", "printf 'x\\n/dev/x 2000 1700 300 85%% /\\n'")
+        r = self.deploy(sb, "update")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("pct resize 119", r.stderr)
+        self.assertFalse(any("pull" in c and "tagger" in c for c in sb.calls()))
+
+    def test_broken_first_install(self):
+        r = self.deploy(self.box(broken=[NEW]), "update")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no version before it", r.stderr)
+        self.assertEqual(self.state(), [None, None])
+
+    def test_both_versions_broken(self):
+        r = self.deploy(self.box(current=OLD, broken=[OLD, NEW]), "update")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("does not answer either", r.stderr)
+        self.assertEqual(self.state()[0], "aaaaaaa")
 
     def test_rollback_and_back_again(self):
         sb = self.box(current=NEW, previous=OLD)

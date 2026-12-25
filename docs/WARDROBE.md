@@ -27,15 +27,23 @@ makes the container, installs it, updates it and goes back.
 
 ## Install
 
+**Once, before the first install:** GitHub makes new packages private. When the
+wardrobe repo's checks are green, open the settings of
+[wardrobe-app](https://github.com/users/eiyanproject/packages/container/wardrobe-app/settings) and
+[wardrobe-tagger](https://github.com/users/eiyanproject/packages/container/wardrobe-tagger/settings),
+*Change visibility*, *Public*. The install checks this before it makes anything.
+
 On **eiyan**, as root:
 
 ```bash
+git -C /home/scripts/homelab pull --ff-only
 /home/scripts/homelab/scripts/create-lxc.sh wardrobe          # plan, changes nothing
 /home/scripts/homelab/scripts/create-lxc.sh wardrobe --yes
 ```
 
 It stops, changing nothing, if CT 119 or its address is taken, or if eiyan has
-under 1.5 GB of memory available or under 2 GB on `local-lvm`. Run it again
+under 1.5 GB of memory available or under 2 GB on `local-lvm`, or if the images
+are not public. Run it again
 after a failure: done steps are skipped.
 
 Then by hand:
@@ -64,10 +72,14 @@ minutes for `/readyz`. **If the new version does not answer, the old one is
 started again by itself** and the update ends with an error that says so.
 
 - The disk holds two versions. The one before the last is removed first.
-- `--rollback` keeps the data. The database's own upgrades stay in place, which
-  an older app ignores.
-- To put back everything, data included: the `pct rollback 119 pre-ansible-...`
-  line the update printed. Clothes added after it are lost.
+- `--rollback` keeps the data and takes no snapshot. The database's own upgrades
+  stay in place, which an older app ignores: each one must work with the version
+  before it (a rule in the wardrobe repo).
+- To put back everything, data included, on eiyan: the `pct rollback 119
+  pre-ansible-...` line the update printed, **then `pct start 119`**. Clothes
+  added after that snapshot are lost. Only needed when the app does not answer.
+- Two general alerts can speak up here without harm: *full within 4 days* in the
+  hours after an install or update, and *old snapshot* after 14 days without one.
 
 ## When something is wrong
 

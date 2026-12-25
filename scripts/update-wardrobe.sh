@@ -41,9 +41,11 @@ main() {
     esac
   done
   require_pve_host
-  local node
+  local node name
   node=$(ct_node "$CTID")
   [[ -n "$node" ]] || die "CT $CTID does not exist - install it with scripts/create-lxc.sh wardrobe"
+  name=$(pvesh get "/nodes/$node/lxc/$CTID/config" --output-format json | python3 -c 'import json, sys; print(json.load(sys.stdin).get("hostname", ""))')
+  [[ "$name" == "$GUEST" ]] || die "CT $CTID is ${name:-another guest}, not the wardrobe - nothing was changed"
   [[ $confirm == yes ]] && self_pull "$root" "$0" "${args[@]}"
   export HOMELAB_NO_PULL=1
 
@@ -68,8 +70,13 @@ main() {
   fi
 
   say "update"
-  "$steps/ansible.sh" "$GUEST" --yes ||
-    die "the update failed (see above); running now: $(running). To put the whole container back, use the pct rollback command printed above"
+  if ! "$steps/ansible.sh" "$GUEST" --yes; then
+    local now
+    now=$(running)
+    [[ "$now" == "not answering" ]] ||
+      die "the update failed (see above), but the app works: $now is running. Nothing more is needed until the cause is fixed"
+    die "the update failed (see above) and the app does not answer. To put the whole container back, data included, run on $node the pct rollback command printed above, then: pct start $CTID"
+  fi
   check
 }
 

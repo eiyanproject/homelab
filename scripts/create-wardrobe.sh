@@ -17,7 +17,7 @@
 #   2 the CT         pct create: unprivileged, nesting + keyctl (only root@pam may
 #                    set keyctl, so not OpenTofu; tofu/host-guests.tf lists it).
 #                    Refused if CT 119 or its address is taken, or eiyan is short
-#                    of memory or disk
+#                    of memory or disk, or the images are not public yet
 #   3 install        scripts/ansible.sh wardrobe (a snapshot first), then the app answers
 #
 # No firewall rules yet: security is postponed by the owner (docs/WARDROBE.md).
@@ -75,6 +75,10 @@ main() {
     ! ping -c 1 -W 1 "$IP" >/dev/null 2>&1 || die "$IP already answers, so another device has it - nothing was changed"
     [[ "$free_mb" -ge "$NEED_MEM_MB" ]] || die "$NEW_NODE has $free_mb MB of memory available; CT $CTID needs $NEED_MEM_MB"
     [[ -z "$free_gb" || "$free_gb" -ge "$NEED_GB" ]] || die "$ROOTFS on $NEW_NODE has $free_gb GB free; CT $CTID needs $NEED_GB"
+    local i
+    for i in app tagger; do
+      published "$i" || die "ghcr.io does not give out wardrobe-$i:latest. Two causes: the wardrobe repo's checks are not green yet, or the package is private. Then open https://github.com/users/eiyanproject/packages/container/wardrobe-$i/settings, Change visibility, Public"
+    done
   fi
 
   echo
@@ -133,6 +137,16 @@ main() {
       and paste its DSN (it is not shown).
     - Monitoring: register-service.sh for both mon LXCs, target $IP:8080.
 NEXT
+}
+
+# published IMAGE: its newest version can be read without a login, as CT 119 will.
+published() {
+  local repo=eiyanproject/wardrobe-$1 token
+  token=$(curl -fsS -m 10 "https://ghcr.io/token?scope=repository:$repo:pull" 2>/dev/null |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])' 2>/dev/null) || return 1
+  curl -fsS -m 10 -o /dev/null -H "Authorization: Bearer $token" \
+    -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+    "https://ghcr.io/v2/$repo/manifests/latest" 2>/dev/null
 }
 
 # make_ct ROOT: CT 119 the way modules/lxc makes a guest, plus keyctl
