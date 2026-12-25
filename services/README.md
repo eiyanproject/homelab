@@ -10,3 +10,4 @@ The software running on the two platform containers.
 | `platform/` | Bash | Nightly encrypted backup, restore test, clean-up and runner helpers |
 | `wiki/` | Docker Compose | Outline wiki plus Syncthing receiving my notes |
 | `wiki-sync/` | Go | Turns the synced Obsidian vaults into Outline pages |
+| `wardrobe/` | Bash | Switches the wardrobe app between versions inside its container |

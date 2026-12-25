@@ -12,6 +12,7 @@ The shared platform for the homelab (Plane project HOME, built from MON-20):
 | `.github/workflows/` | Reusable CI for Python, Rust, Go, TypeScript (+Playwright), weekly mutation tests, and this repo's own CI | [docs/CI.md](CI.md) |
 | `services/` | The platform box, CT 117 (Alpine): the self-hosted runner (`runner/`), GlitchTip (`glitchtip/`), the control panel (`panel/`, Go) and the backup / clean-up scripts (`platform/`) | [docs/PLATFORM.md](PLATFORM.md) |
 | `services/wiki`, `services/wiki-sync` | The wiki box, CT 118 (Alpine, eiyan): Outline + Syncthing receiving the vaults, and `wiki-sync` (Go) writing them into Outline | [docs/WIKI.md](WIKI.md) |
+| `services/wardrobe` | The wardrobe box, CT 119 (Alpine, eiyan): the wardrobe app and its tagger, from the images eiyanproject/wardrobe publishes | [docs/WARDROBE.md](WARDROBE.md) |
 | `scripts/` | Host scripts (plan until `--yes`) and their helpers | each script's `--help` |
 
 Still to come in this project: the wiki's public hostname and Cloudflare

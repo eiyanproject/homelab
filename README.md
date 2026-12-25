@@ -32,6 +32,7 @@ tracking, a wiki, and a control panel. Built with Claude Code.
 | Monitoring pair | One small box per node collecting metrics and logs ([homelab-monitoring](https://github.com/eiyanproject/homelab-monitoring)) |
 | Platform box | CI runner, GlitchTip error tracking, control panel (this repo) |
 | Wiki box | Outline wiki fed from my Obsidian notes (this repo) |
+| Wardrobe | Clothes from photos and what to wear ([repo](https://github.com/eiyanproject/wardrobe), installed from this one) |
 | Cloud VM | The only public entry point; Cloudflare Access sits in front of every hostname |
 
 Design rules: **nothing opens a port to the internet**, no Proxmox HA on a

@@ -8,10 +8,13 @@
 #
 # wiki (CT 118): unprivileged, but Docker needs keyctl, and an API token may
 # set no feature flag but nesting. scripts/create-wiki.sh makes it with pct.
+#
+# wardrobe (CT 119): the same reason; scripts/create-wardrobe.sh makes it.
 
 locals {
   host_guests = {
     platform = { vmid = 117, node = "eiyan2", hostname = "platform", ip = "192.168.0.117", type = "lxc", os = "alpine" }
     wiki     = { vmid = 118, node = "eiyan", hostname = "wiki", ip = "192.168.0.118", type = "lxc", os = "alpine" }
+    wardrobe = { vmid = 119, node = "eiyan", hostname = "wardrobe", ip = "192.168.0.119", type = "lxc", os = "alpine" }
   }
 }

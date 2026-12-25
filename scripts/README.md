@@ -9,8 +9,8 @@ step that stopped.
 | Script | Purpose |
 |---|---|
 | `setup-host.sh` | One-time host prep: API token, secrets file, checkout |
-| `create-lxc.sh`, `create-wiki.sh` | Build the platform / wiki box end to end |
-| `update-lxc.sh`, `update-wiki.sh` | Update them, then run the after-update check |
+| `create-lxc.sh`, `create-wiki.sh`, `create-wardrobe.sh` | Build the platform / wiki / wardrobe box end to end |
+| `update-lxc.sh`, `update-wiki.sh`, `update-wardrobe.sh` | Update them, then run the after-update check |
 | `smoke.sh` | Read-only health check after an update |
 | `tofu.sh`, `plan-guard.py`, `plan-changes.py` | Run OpenTofu safely; refuse plans that destroy guests |
 | `import-guests.sh`, `imported-guests.py`, `import-report.py` | Bring existing guests under OpenTofu |

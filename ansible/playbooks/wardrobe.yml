@@ -1,0 +1,10 @@
+---
+# The wardrobe box, CT 119 (docs/WARDROBE.md).
+#   scripts/ansible.sh wardrobe          # check
+#   scripts/ansible.sh wardrobe --yes    # snapshot, then apply
+- name: Wardrobe box
+  hosts: wardrobe
+  gather_facts: false
+  roles:
+    - base
+    - wardrobe

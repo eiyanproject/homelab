@@ -1,0 +1,68 @@
+---
+# Docker exactly as on the platform box (cgroup delegation, syslog logs).
+- name: Docker
+  ansible.builtin.include_role:
+    name: platform
+    tasks_from: docker
+    handlers_from: main
+
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+    owner: "{{ item.owner | default(omit) }}"
+    group: "{{ item.owner | default(omit) }}"
+  loop:
+    - { path: /opt/wardrobe, mode: "0755" }
+    - { path: /etc/wardrobe, mode: "0700" }
+    - { path: /srv/wardrobe, mode: "0755" }
+    # The app runs as uid 10001 in its image.
+    - { path: /srv/wardrobe/data, mode: "0750", owner: "10001" }
+
+# The owner's: made once and never written again (deploy.sh dsn fills it in).
+- name: Settings file (first run only)
+  ansible.builtin.copy:
+    dest: /etc/wardrobe/env
+    content: |
+      SENTRY_DSN=
+      TZ=Asia/Tokyo
+    mode: "0600"
+    force: false
+
+- name: Where the images come from
+  ansible.builtin.copy:
+    dest: /opt/wardrobe/settings
+    content: |
+      WARDROBE_IMAGES={{ wardrobe_images }}
+    mode: "0644"
+
+- name: The deploy script
+  ansible.builtin.copy:
+    src: "{{ wardrobe_repo_root }}/services/wardrobe/deploy.sh"
+    dest: /opt/wardrobe/deploy.sh
+    mode: "0755"
+
+- name: Wardrobe service
+  ansible.builtin.template:
+    src: wardrobe.initd.j2
+    dest: /etc/init.d/wardrobe
+    mode: "0755"
+
+# Goes back to the version before by itself, and fails here, if the new one
+# does not answer within 3 minutes.
+- name: The newest version
+  ansible.builtin.command: /opt/wardrobe/deploy.sh update
+  register: wardrobe_update
+  changed_when: "'updated:' in wardrobe_update.stdout"
+
+- name: What the update did
+  ansible.builtin.debug:
+    var: wardrobe_update.stdout_lines
+  when: not ansible_check_mode
+
+- name: Wardrobe starts with the container
+  ansible.builtin.service:
+    name: wardrobe
+    enabled: true
+    state: started

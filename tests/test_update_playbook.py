@@ -39,7 +39,7 @@ def known_guests():
     names = set()
     for tf in (ROOT / "tofu").glob("*.tf"):
         names.update(re.findall(r"^\s*([a-z0-9_]+)\s*=\s*\{\s*vmid", tf.read_text(), re.M))
-    return names | {"platform", "wiki"}
+    return names | {"platform", "wiki", "wardrobe"}
 
 
 class SystemListTest(unittest.TestCase):

@@ -28,6 +28,24 @@ services:
       - "127.0.0.1:13000:3000"
       - "127.0.0.1:18090:8090"
       - "127.0.0.1:18384:8384"
+  # The wardrobe box (CT 119): dev/run.sh wardrobe ...
+  wardrobe:
+    build: box
+    container_name: wardrobe-dev
+    hostname: wardrobe
+    privileged: true
+    cgroup: private
+    profiles: [wardrobe]
+    volumes:
+      - wardrobe-docker:/var/lib/docker
+    ports:
+      - "127.0.0.1:18119:8080"
+      - "127.0.0.1:15000:5000"
+  # Stands in for ghcr.io, as localhost:5000 inside the box.
+  wardrobe-registry:
+    image: registry:latest
+    network_mode: service:wardrobe
+    profiles: [wardrobe]
   ansible:
     build:
       context: ../ansible
@@ -48,3 +66,4 @@ volumes:
   docker: {}
   omv: {}
   wiki-docker: {}
+  wardrobe-docker: {}

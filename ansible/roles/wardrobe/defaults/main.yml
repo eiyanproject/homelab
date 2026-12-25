@@ -1,0 +1,7 @@
+---
+# The wardrobe box, CT 119 (docs/WARDROBE.md): the app and its tagger in
+# Docker, from the images eiyanproject/wardrobe publishes.
+
+# Both images start with this; the dev box uses a registry of its own.
+wardrobe_images: ghcr.io/eiyanproject/wardrobe
+wardrobe_repo_root: "{{ playbook_dir }}/../.."

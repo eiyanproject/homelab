@@ -65,7 +65,8 @@ has the shape; docs/ has the runbooks.
 - **The dev box first** (`dev/run.sh`, dev/README.md): a copy of the platform
   box in Docker on the PC. Any change to the box is installed and checked
   there before the owner runs `update-lxc.sh`. Claude has full access to it.
-  The wiki box has its own (`dev/run.sh wiki ...`).
+  The wiki and wardrobe boxes have their own (`dev/run.sh wiki ...`,
+  `dev/run.sh wardrobe ...`).
 - `python -m unittest discover -s tests` - the host scripts and their Python
   helpers (the bash ones run on Linux only).
 - `go test ./...` in `services/panel` (CI gate: 67 % coverage) and in

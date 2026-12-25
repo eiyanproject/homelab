@@ -1,0 +1,33 @@
+#!/sbin/openrc-run
+# The wardrobe app and its tagger as one OpenRC service over docker
+# compose (Ansible, eiyanproject/homelab).
+description="the wardrobe app (docker compose)"
+
+depend() {
+	need docker
+}
+
+# OpenRC marks docker started before the daemon answers (at boot, too).
+start_pre() {
+	i=0
+	until docker info >/dev/null 2>&1; do
+		i=$((i + 1))
+		if [ "$i" -ge 60 ]; then
+			eerror "Docker did not answer within 60 s"
+			return 1
+		fi
+		sleep 1
+	done
+}
+
+start() {
+	ebegin "Starting the wardrobe app"
+	/opt/wardrobe/deploy.sh up
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping the wardrobe app"
+	/opt/wardrobe/deploy.sh stop
+	eend $?
+}

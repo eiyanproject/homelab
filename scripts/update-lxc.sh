@@ -23,6 +23,7 @@
 # First install: scripts/create-lxc.sh.
 #
 # The wiki box (CT 118): update-lxc.sh wiki [--yes] (scripts/update-wiki.sh).
+# The wardrobe box (CT 119): update-lxc.sh wardrobe [--yes] (scripts/update-wardrobe.sh).
 set -euo pipefail
 
 CTID=117
@@ -41,9 +42,11 @@ main() {
   report_failures
   steps=${HOMELAB_STEPS:-$here}
 
-  # Which box: platform (CT 117, the default) or wiki (CT 118, update-wiki.sh).
+  # Which box: platform (CT 117, the default), wiki (CT 118, update-wiki.sh) or
+  # wardrobe (CT 119, update-wardrobe.sh).
   case "${1:-}" in
     wiki) shift; exec bash "$here/update-wiki.sh" "$@" ;;
+    wardrobe) shift; exec bash "$here/update-wardrobe.sh" "$@" ;;
     platform) shift ;;
   esac
 
@@ -51,7 +54,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --yes) confirm=yes; shift ;;
-      -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done

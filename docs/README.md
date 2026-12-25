@@ -8,6 +8,7 @@
 | [IMPORT.md](IMPORT.md), [IMPORT-REPORT.md](IMPORT-REPORT.md) | Bringing existing guests under OpenTofu |
 | [PLATFORM.md](PLATFORM.md) | The platform box: runner, GlitchTip, panel, backups |
 | [WIKI.md](WIKI.md) | The wiki box and note sync |
+| [WARDROBE.md](WARDROBE.md) | The wardrobe app's box: install, update, go back |
 | [CI.md](CI.md) | The reusable CI workflows and how repos call them |
 | [UPDATES.md](UPDATES.md) | Updating every system in turn |
 | [ENDPOINTS.md](ENDPOINTS.md) | Every address, key and token: purpose and where it lives, never the value |

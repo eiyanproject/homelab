@@ -69,3 +69,16 @@ box's Syncthing first. `TestRealPages` (`services/wiki-sync/internal/merge`)
 makes random edits to pages the real Outline wrote: copy the box's
 `/var/lib/wiki-sync/{base,state.json}` and `/srv/vaults` into one folder and
 set `WIKI_REAL` to it.
+
+# The wardrobe dev box
+
+The wardrobe box (CT 119) the same way: `dev/run.sh wardrobe <up|install|check|sh>`,
+with a small registry inside it that stands in for ghcr.io.
+
+    dev/run.sh wardrobe up
+    dev/run.sh wardrobe images <commit>   build ../wardrobe as that version (40 characters, any)
+    dev/run.sh wardrobe install           again with another commit = an update
+
+From the PC: the app on http://127.0.0.1:18119. Privileged, unlike the real CT.
+`dev/run.sh reset` throws away **every** dev box; for this one alone:
+`docker compose -f dev/compose.yaml --profile wardrobe rm -sfv wardrobe wardrobe-registry`.

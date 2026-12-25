@@ -16,6 +16,8 @@
 #
 # The wiki box (CT 118) is the same command with "wiki" first:
 #   create-lxc.sh wiki [--yes]   (scripts/create-wiki.sh, docs/WIKI.md)
+# and the wardrobe box (CT 119) with "wardrobe":
+#   create-lxc.sh wardrobe [--yes]   (scripts/create-wardrobe.sh, docs/WARDROBE.md)
 #
 # After that: /home/scripts/homelab/scripts/create-lxc.sh (it pulls itself).
 # It asks for the GitHub token and the panel password itself, in the
@@ -73,9 +75,11 @@ main() {
   report_failures
   steps=${HOMELAB_STEPS:-$here}   # tests point this at stand-ins
 
-  # Which box: platform (CT 117, the default) or wiki (CT 118, create-wiki.sh).
+  # Which box: platform (CT 117, the default), wiki (CT 118, create-wiki.sh) or
+  # wardrobe (CT 119, create-wardrobe.sh).
   case "${1:-}" in
     wiki) shift; exec bash "$here/create-wiki.sh" "$@" ;;
+    wardrobe) shift; exec bash "$here/create-wardrobe.sh" "$@" ;;
     platform) shift ;;
   esac
 
@@ -84,7 +88,7 @@ main() {
     case "$1" in
       --yes) confirm=yes; shift ;;
       --recreate) recreate=yes; shift ;;
-      -h|--help) sed -n '2,49p' "$0"; exit 0 ;;
+      -h|--help) sed -n '2,51p' "$0"; exit 0 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
