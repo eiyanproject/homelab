@@ -67,7 +67,7 @@ Done:
 - Alert rules for the wiki in homelab-monitoring (wiki-sync `/readyz` down,
   no successful pass for 1 h).
 - After-update checks: built 2026-12-15 for homelab, command-center,
-  homelab-monitoring, learnbox and recipe-catalog, with the update playbook
+  homelab-monitoring and learnbox, with the update playbook
   and Command Center's "Update systems" action (docs/UPDATES.md). Still to
   do: catalog-api/ui, web-video-editor, vault-loop, vnc-gateway and kakeibo,
   each once it has a host-side `update-lxc.sh`; then add it to

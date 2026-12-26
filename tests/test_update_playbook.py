@@ -18,13 +18,12 @@ from shellstub import ON_WINDOWS, ROOT
 
 SYSTEMS = ROOT / "ansible" / "update-systems.json"
 PLAYBOOK = ROOT / "ansible" / "playbooks" / "update.yml"
-ORDER = ["learnbox", "recipe-catalog", "homelab-monitoring", "homelab"]
+ORDER = ["learnbox", "homelab-monitoring", "homelab"]
 
 INVENTORY = """\
 all:
   hosts:
     learnbox: {ansible_host: "10.0.0.2", proxmox_vmid: 116, guest_node: "eiyan2"}
-    cookcatalog: {ansible_host: "10.0.0.2", proxmox_vmid: 115, guest_node: "eiyan2"}
     mon_eiyan: {ansible_host: "10.0.0.1", proxmox_vmid: 201, guest_node: "eiyan"}
     mon_eiyan2: {ansible_host: "10.0.0.2", proxmox_vmid: 200, guest_node: "eiyan2"}
     platform: {ansible_host: "10.0.0.2", proxmox_vmid: 117, guest_node: "eiyan2"}
@@ -106,16 +105,16 @@ class PlaybookTest(unittest.TestCase):
         r = self.play()
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         calls = self.ssh_calls()
-        self.assertEqual(len(calls), 5)
-        for want, call in zip(["--ctid 116", "--ctid 115", "--ctid 201", "--ctid 200", "homelab/scripts/update-lxc.sh"], calls):
+        self.assertEqual(len(calls), 4)
+        for want, call in zip(["--ctid 116", "--ctid 201", "--ctid 200", "homelab/scripts/update-lxc.sh"], calls):
             self.assertIn(want, call)
-        self.assertIn("root@10.0.0.1", calls[2])  # mon_eiyan's node
+        self.assertIn("root@10.0.0.1", calls[1])  # mon_eiyan's node
 
     def test_one_system(self):
-        r = self.play("-e", "only=recipe-catalog")
+        r = self.play("-e", "only=learnbox")
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         self.assertEqual(len(self.ssh_calls()), 1)
-        self.assertIn("--ctid 115", self.ssh_calls()[0])
+        self.assertIn("--ctid 116", self.ssh_calls()[0])
 
     def test_unknown_system_refused_before_anything(self):
         r = self.play("-e", "only=nope")
@@ -127,7 +126,7 @@ class PlaybookTest(unittest.TestCase):
         r = self.play(env={"FAIL_AT": "--ctid 201", "NTFY_URL": "http://ntfy.invalid/topic"})
         self.assertNotEqual(r.returncode, 0)
         calls = self.ssh_calls()
-        self.assertEqual(len(calls), 3)  # learnbox, recipe-catalog, mon_eiyan - not mon_eiyan2
+        self.assertEqual(len(calls), 2)  # learnbox, mon_eiyan - not mon_eiyan2
         self.assertIn("pct rollback 999 snap", r.stdout)
         curl = [l for l in self.log.read_text().splitlines() if l.startswith("curl ")]
         self.assertEqual(len(curl), 1)

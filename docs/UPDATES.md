@@ -15,7 +15,7 @@ It happens only when the owner starts it: there is no schedule.
 ## What it does
 
 `ansible/playbooks/update.yml` goes through `ansible/update-systems.json` in
-order: learnbox, recipe-catalog, homelab-monitoring (mon-eiyan, the standby,
+order: learnbox, homelab-monitoring (mon-eiyan, the standby,
 before mon-eiyan2, the primary), homelab (this CI box) last. For each
 container it runs that system's own `update-lxc.sh --yes` on the node that
 holds it, over SSH. Every one of those scripts:
@@ -25,8 +25,8 @@ holds it, over SSH. Every one of those scripts:
 3. ends with the system's after-update check, `scripts/smoke.sh`: read-only,
    no login, one line per check (`ok <check>` / `FAIL <check>: <why>`).
 
-The playbook clones or pulls the learnbox and recipe-catalog checkouts in
-`/home/scripts/<repo>` first; homelab-monitoring and homelab pull their own.
+The playbook clones or pulls the learnbox checkout in
+`/home/scripts/learnbox` first; homelab-monitoring and homelab pull their own.
 
 Command Center is not in it (updating it would restart the instance running
 the job): it keeps its own `update-lxc.sh`, which runs its check too.
