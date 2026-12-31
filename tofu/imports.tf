@@ -77,11 +77,6 @@ import {
 }
 
 import {
-  to = proxmox_virtual_environment_container.ct_115
-  id = "eiyan2/115"
-}
-
-import {
   to = proxmox_virtual_environment_container.ct_116
   id = "eiyan2/116"
 }

@@ -18,7 +18,6 @@ locals {
     kakeibo          = { vmid = 112, node = "eiyan2", hostname = "kakeibo", ip = null, type = "lxc", os = "debian" }         # proxmox_virtual_environment_container.ct_112
     catalog          = { vmid = 113, node = "eiyan2", hostname = "catalog", ip = null, type = "lxc", os = "debian" }         # proxmox_virtual_environment_container.ct_113
     web_video_editor = { vmid = 114, node = "eiyan", hostname = "web-video-editor", ip = null, type = "lxc", os = "debian" } # proxmox_virtual_environment_container.ct_114
-    cookcatalog      = { vmid = 115, node = "eiyan2", hostname = "cookcatalog", ip = null, type = "lxc", os = "debian" }     # proxmox_virtual_environment_container.ct_115
     learnbox         = { vmid = 116, node = "eiyan2", hostname = "learnbox", ip = null, type = "lxc", os = "debian" }        # proxmox_virtual_environment_container.ct_116
     mon_eiyan2       = { vmid = 200, node = "eiyan2", hostname = "mon-eiyan2", ip = null, type = "lxc", os = "debian" }      # proxmox_virtual_environment_container.ct_200
     mon_eiyan        = { vmid = 201, node = "eiyan", hostname = "mon-eiyan", ip = null, type = "lxc", os = "debian" }        # proxmox_virtual_environment_container.ct_201
